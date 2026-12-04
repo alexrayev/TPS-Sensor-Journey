@@ -25,6 +25,21 @@ class RunApiTests(unittest.TestCase):
                             {"type": "alarm.triggered"},
                         ],
                     },
+                    "fleetSummary": {"eventCount": 8},
+                },
+            },
+            {
+                "metadata": {"name": "earlier-sensor-run"},
+                "status": {
+                    "phase": "Completed",
+                    "verdict": "PASS",
+                    "trace": {
+                        "events": [
+                            {"type": "entry.opened"},
+                            {"type": "alarm.triggered"},
+                            {"type": "mobile.notification_sent"},
+                        ],
+                    },
                 },
             },
             {
@@ -54,11 +69,11 @@ class RunApiTests(unittest.TestCase):
         self.assertEqual(
             result["stats"],
             {
-                "total": 3,
-                "completed": 3,
-                "passed": 2,
+                "total": 4,
+                "completed": 4,
+                "passed": 3,
                 "drift": 1,
-                "sensorEvents": 2,
+                "sensorEvents": 11,
             },
         )
 

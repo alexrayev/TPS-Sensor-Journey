@@ -82,6 +82,7 @@
     <div class="card stat">Drift alerts<strong id="stat-drift">0</strong></div>
     <div class="card stat">Recorded events<strong id="stat-events">0</strong></div>
   </section>
+  <p class="muted">Event totals aggregate all requested virtual households; the trace shows the first household.</p>
 
   <section class="panel">
     <h2>Configure a sensor journey</h2>
@@ -152,7 +153,7 @@
     <div class="table-wrap">
       <table>
         <thead><tr>
-          <th>Run</th><th>Journey</th><th>Inventory</th><th>Phase</th><th>Verdict</th><th>Actions</th>
+          <th>Run</th><th>Journey</th><th>Households</th><th>Inventory / household</th><th>Phase</th><th>Verdict</th><th>Actions</th>
         </tr></thead>
         <tbody id="runs-body"></tbody>
       </table>
@@ -267,6 +268,7 @@
           const status = run.status || {};
           row.append(element("td", run.metadata?.name || "unnamed"));
           row.append(element("td", status.scenarioName || spec.scenario || "Legacy run"));
+          row.append(element("td", status.fleetSummary?.processedHouseholds ?? spec.households ?? 1));
           row.append(element("td", inventoryFor(spec)));
           row.append(element("td", status.phase || "Pending", status.phase || "Pending"));
           row.append(element("td", status.verdict || "—", status.verdict || ""));

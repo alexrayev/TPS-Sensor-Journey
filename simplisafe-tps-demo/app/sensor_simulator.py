@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Any
+
+MAX_HOUSEHOLDS = 5000
 
 
 SENSOR_CATALOG: list[dict[str, Any]] = [
@@ -185,14 +188,18 @@ def _sensor_for_scenario(scenario: str, counts: dict[str, int]) -> str:
     return SCENARIOS[scenario]["required"][0]
 
 
-def simulate_run(run_name: str, spec: dict[str, Any]) -> dict[str, Any]:
+def simulate_run(
+    run_name: str,
+    spec: dict[str, Any],
+    household_id: str = "household-001",
+) -> dict[str, Any]:
     scenario = spec.get("scenario", "")
     counts = spec.get("sensorCounts", {})
     validate_sensor_counts(scenario, counts)
 
     sensor_id = _sensor_for_scenario(scenario, counts)
     sensor = next(item for item in SENSOR_CATALOG if item["id"] == sensor_id)
-    sensor_device_id = f"household-001-{sensor_id}-01"
+    sensor_device_id = f"{household_id}-{sensor_id}-01"
     now = datetime.now(timezone.utc)
     elapsed_ms = 0
     events: list[dict[str, Any]] = []
@@ -338,7 +345,11 @@ def simulate_run(run_name: str, spec: dict[str, Any]) -> dict[str, Any]:
     else:
         summary = "The local alarm was raised, but the simulated WAN paths did not deliver the event to cloud services."
 
-    inventory_total = sum(counts.values())
+    sensor_count = sum(
+        counts.get(sensor["id"], 0)
+        for sensor in SENSOR_CATALOG
+        if sensor["category"] != "Actuator"
+    )
     return {
         "phase": "Completed",
         "verdict": verdict,
@@ -348,7 +359,7 @@ def simulate_run(run_name: str, spec: dict[str, Any]) -> dict[str, Any]:
         "sensorType": sensor_id,
         "sensorName": sensor["name"],
         "sensorInventory": counts,
-        "sensorCount": inventory_total,
+        "sensorCount": sensor_count,
         "households": spec.get("households", 1),
         "alarmRaised": actual_alarm,
         "sirenAudible": audible,
@@ -360,9 +371,62 @@ def simulate_run(run_name: str, spec: dict[str, Any]) -> dict[str, Any]:
         "trace": {
             "schema": "tps.sensor-journey.v1",
             "runId": run_name,
-            "householdId": "household-001",
+            "householdId": household_id,
             "events": events,
-            "note": "Elapsed times are synthetic ordering aids, not measured product or HIL timings.",
+            "note": (
+                "Elapsed times are synthetic ordering aids, not measured product or "
+                "HIL timings. This trace represents the first household; fleetSummary "
+                "contains aggregate results for all requested households."
+            ),
         },
         "completedAt": datetime.now(timezone.utc).isoformat(),
     }
+
+
+def simulate_fleet(run_name: str, spec: dict[str, Any]) -> dict[str, Any]:
+    households = spec.get("households", 1)
+    if (
+        isinstance(households, bool)
+        or not isinstance(households, int)
+        or not 1 <= households <= MAX_HOUSEHOLDS
+    ):
+        raise ValueError(
+            f"Households must be an integer from 1 to {MAX_HOUSEHOLDS}"
+        )
+
+    sample: dict[str, Any] | None = None
+    event_counts: Counter[str] = Counter()
+    alarm_count = 0
+    cloud_delivery_count = 0
+    monitoring_dispatch_count = 0
+    mobile_notification_count = 0
+
+    for index in range(1, households + 1):
+        household_id = f"household-{index:05d}"
+        result = simulate_run(run_name, spec, household_id)
+        if sample is None:
+            sample = result
+
+        event_counts.update(event["type"] for event in result["trace"]["events"])
+        alarm_count += result["alarmRaised"]
+        cloud_delivery_count += result["cloudDelivered"]
+        monitoring_dispatch_count += result["monitoringDispatched"]
+        mobile_notification_count += result["mobileNotified"]
+
+    if sample is None:
+        raise RuntimeError("Fleet simulation produced no household results")
+
+    sample["completedAt"] = datetime.now(timezone.utc).isoformat()
+    sample["fleetSummary"] = {
+        "requestedHouseholds": households,
+        "processedHouseholds": households,
+        "totalSensors": sample["sensorCount"] * households,
+        "totalDevices": sum(spec["sensorCounts"].values()) * households,
+        "eventCount": sum(event_counts.values()),
+        "eventTypeCounts": dict(sorted(event_counts.items())),
+        "alarmHouseholds": alarm_count,
+        "cloudDeliveredHouseholds": cloud_delivery_count,
+        "monitoringDispatchedHouseholds": monitoring_dispatch_count,
+        "mobileNotifiedHouseholds": mobile_notification_count,
+    }
+    return sample

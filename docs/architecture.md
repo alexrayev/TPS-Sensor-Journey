@@ -24,8 +24,10 @@ observations and expected outcomes. It remains a **behavioral digital-twin sketc
   contacted.
 - Firmware, proprietary RF, pairing, encryption, retry protocols, real siren audio,
   actual dispatch, app delivery, and HIL measurements are not simulated.
-- `households` is a requested scale indicator. The prototype records one representative
-  synthetic household trace, not a pod or device per household.
+- `households` (1-5,000) drives repeated deterministic software journeys with the
+  configured per-household inventory. Status stores fleet-wide aggregate counts and one
+  representative trace to keep the CRD small; it does not create a pod, physical sensor,
+  or randomized household per entry.
 - Product timings are not published or claimed. `elapsedMs` values only preserve
   synthetic event ordering.
 
@@ -195,9 +197,10 @@ permissions.
 
 The GUI creates a `TestSuiteRun` resource. The API does not simulate the journey itself;
 the separately deployed worker picks up a pending run, validates its sensor inventory,
-generates a synthetic trace, and patches the CRD status. The GUI polls the API to show
-the trace. The sample event timeline is deterministic in ordering, not a timing
-benchmark.
+executes the deterministic scenario once per requested household, aggregates event and
+outcome counts, and patches the CRD status with those totals and the first household's
+trace. The GUI polls the API to show fleet size and results. The sample event timeline
+is deterministic in ordering, not a timing benchmark.
 
 ```mermaid
 sequenceDiagram
@@ -220,10 +223,10 @@ sequenceDiagram
     Kube-->>Worker: Pending run spec
   end
   Worker->>Kube: Patch phase = Running
-  Worker->>Model: Validate inventory and simulate sensor scenario
-  Model-->>Worker: Ordered event trace and expected outcome
-  Note over Model: Synthetic single-household evidence. No hardware, RF, or product timings.
-  Worker->>Kube: Patch Completed, verdict, summary, sensor counts, trace
+  Worker->>Model: Validate inventory and simulate each requested household
+  Model-->>Worker: First-household trace and aggregate fleet summary
+  Note over Model: Up to 5,000 deterministic software journeys. No hardware, RF, or product timings.
+  Worker->>Kube: Patch Completed, verdict, fleet summary, representative trace
   loop Refresh dashboard
     UI->>API: GET /api/runs
     API->>Kube: List runs and statuses
@@ -302,22 +305,26 @@ remote delivery unavailable and the run `DRIFT_DETECTED`.
 ## 6. Run and trace data contracts
 
 `TestSuiteRun.spec` is validated by the CRD and request model. `status.trace` stores a
-`tps.sensor-journey.v1` synthetic timeline. This is not the complete canonical TPS
-schema set in the architecture PDF.
+`tps.sensor-journey.v1` synthetic timeline for the first household. `status.fleetSummary`
+stores bounded aggregate counts across all requested households. These contracts are
+not the complete canonical TPS schema set in the architecture PDF.
 
 ```mermaid
 flowchart LR
   Request["GUI / API request<br/>scenario · sensorCounts · households · policies"]
   CRD["TestSuiteRun.spec<br/>validated by API and CRD"]
   Worker["Scenario model<br/>sensor-specific expected behavior"]
-  Events["status.trace.events[]<br/>sequence · timestamp · source · device · data"]
+  Events["status.trace.events[]<br/>first household · sequence · source · device · data"]
+  Fleet["status.fleetSummary<br/>households · outcomes · sensor/device totals · event type counts"]
   Result["TestSuiteRun.status<br/>phase · verdict · delivery outcomes · summary"]
   TargetA["Target Schema A<br/>tps.run.manifest.v2"]
   TargetB["Target Schema B<br/>tps.drift.calibration.v1"]
   TargetC["Target Schema C<br/>tps.event.envelope.v1"]
   TargetD["Target Schema D<br/>tps.verdict.telemetry.v1"]
 
-  Request --> CRD --> Worker --> Events --> Result
+  Request --> CRD --> Worker
+  Worker --> Events --> Result
+  Worker --> Fleet --> Result
   CRD -. "future mapping" .-> TargetA
   Events -. "partial event evidence" .-> TargetC
   Events -. "future calibration source" .-> TargetB
@@ -327,10 +334,10 @@ flowchart LR
 SVG: [Data contracts](architecture/diagrams/data-contracts.svg).
 
 The current prototype records public sensor-event examples, run identity, a
-representative household, synthetic elapsed-time offsets, alarm/siren/cloud/monitoring/
-mobile outcomes, and an overall verdict. It does not implement device protocol
-mismatches, canonical UUID-based manifests, physical observations, statistical drift
-scores, OpenTelemetry spans, a real FinOps ledger, or AI triage.
+representative household trace, bounded fleet-wide event/outcome/sensor/device counts,
+synthetic elapsed-time offsets, and an overall verdict. It does not implement device
+protocol mismatches, canonical UUID-based manifests, physical observations, statistical
+drift scores, OpenTelemetry spans, a real FinOps ledger, or AI triage.
 
 ## 7. Build, deploy, and validate
 
@@ -358,8 +365,10 @@ python3 -m unittest discover -s simplisafe-tps-demo/tests -v
 
 ## 8. Production gaps
 
-- Replace the single polling worker with a durable controller/work queue, idempotent
-  claims, bounded concurrency, retry/dead-letter behavior, and explicit cancellation.
+- Replace the single sequential polling worker with a durable controller/work queue,
+  optimistic run claims/leases, bounded concurrency, retry/dead-letter behavior, and
+  explicit cancellation. Fleet simulation is bounded to 5,000 households per run, but
+  requests are processed serially and share one deterministic scenario.
 - Decide which workload isolation model is appropriate (per-run Job, namespace, or
   workflow) and size resources against measured load.
 - Validate the manifest and trace against versioned JSON schemas; define run identity,

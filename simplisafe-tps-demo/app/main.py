@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from sensor_simulator import (
     DEFAULT_SENSOR_COUNTS,
+    MAX_HOUSEHOLDS,
     SCENARIOS,
     SENSOR_CATALOG,
     validate_sensor_counts,
@@ -35,7 +36,7 @@ class RunRequest(BaseModel):
     name: str = Field(min_length=1, max_length=52)
     firmware_version: str = Field(alias="firmwareVersion", min_length=1, max_length=60)
     scenario: str
-    households: int = Field(default=1, ge=1, le=5000)
+    households: int = Field(default=1, ge=1, le=MAX_HOUSEHOLDS)
     sensor_counts: dict[str, int] = Field(
         default_factory=lambda: dict(DEFAULT_SENSOR_COUNTS),
         alias="sensorCounts",
@@ -91,6 +92,16 @@ def _trace_event_count(run: dict[str, object]) -> int:
     status = run.get("status")
     if not isinstance(status, dict):
         return 0
+
+    fleet_summary = status.get("fleetSummary")
+    if isinstance(fleet_summary, dict):
+        event_count = fleet_summary.get("eventCount")
+        if (
+            isinstance(event_count, int)
+            and not isinstance(event_count, bool)
+            and event_count >= 0
+        ):
+            return event_count
 
     trace = status.get("trace")
     if not isinstance(trace, dict):

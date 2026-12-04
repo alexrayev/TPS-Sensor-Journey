@@ -102,6 +102,9 @@ spec:
         - name: Sensors
           type: integer
           jsonPath: .status.sensorCount
+        - name: Households
+          type: integer
+          jsonPath: .status.fleetSummary.processedHouseholds
         - name: Age
           type: date
           jsonPath: .metadata.creationTimestamp
@@ -204,6 +207,50 @@ spec:
                   type: boolean
                 mobileNotified:
                   type: boolean
+                fleetSummary:
+                  type: object
+                  required:
+                    - requestedHouseholds
+                    - processedHouseholds
+                    - totalSensors
+                    - totalDevices
+                    - eventCount
+                    - eventTypeCounts
+                  properties:
+                    requestedHouseholds:
+                      type: integer
+                      minimum: 1
+                      maximum: 5000
+                    processedHouseholds:
+                      type: integer
+                      minimum: 0
+                      maximum: 5000
+                    totalSensors:
+                      type: integer
+                      minimum: 0
+                    totalDevices:
+                      type: integer
+                      minimum: 0
+                    eventCount:
+                      type: integer
+                      minimum: 0
+                    eventTypeCounts:
+                      type: object
+                      additionalProperties:
+                        type: integer
+                        minimum: 0
+                    alarmHouseholds:
+                      type: integer
+                      minimum: 0
+                    cloudDeliveredHouseholds:
+                      type: integer
+                      minimum: 0
+                    monitoringDispatchedHouseholds:
+                      type: integer
+                      minimum: 0
+                    mobileNotifiedHouseholds:
+                      type: integer
+                      minimum: 0
                 networkPath:
                   type: string
                 syntheticTiming:

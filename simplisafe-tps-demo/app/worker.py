@@ -7,7 +7,7 @@ from typing import Any
 from kubernetes import client, config
 from kubernetes.client.exceptions import ApiException
 
-from sensor_simulator import simulate_run
+from sensor_simulator import simulate_fleet
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("tps-simulator-worker")
@@ -45,7 +45,7 @@ async def process_run(api: client.CustomObjectsApi, item: dict[str, Any]) -> Non
     )
 
     try:
-        result = simulate_run(name, spec)
+        result = simulate_fleet(name, spec)
     except (TypeError, ValueError, KeyError) as error:
         logger.exception("Invalid run specification for %s", name)
         _status_patch(
@@ -61,11 +61,12 @@ async def process_run(api: client.CustomObjectsApi, item: dict[str, Any]) -> Non
         return
     _status_patch(api, name, result)
     logger.info(
-        "Completed run %s: phase=%s verdict=%s event_count=%d",
+        "Completed run %s: phase=%s verdict=%s households=%d event_count=%d",
         name,
         result["phase"],
         result["verdict"],
-        len(result["trace"]["events"]),
+        result["fleetSummary"]["processedHouseholds"],
+        result["fleetSummary"]["eventCount"],
     )
 
 

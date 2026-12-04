@@ -1,10 +1,19 @@
 import copy
+import json
 import sys
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "app"))
-from sensor_simulator import DEFAULT_SENSOR_COUNTS, simulate_run, validate_sensor_counts
+from sensor_simulator import (
+    DEFAULT_SENSOR_COUNTS,
+    MAX_HOUSEHOLDS,
+    simulate_fleet,
+    simulate_run,
+    validate_sensor_counts,
+)
 
 
 def spec_for(scenario, **overrides):
@@ -60,6 +69,80 @@ class SensorJourneyTests(unittest.TestCase):
 
         self.assertTrue(result["alarmRaised"])
         self.assertEqual(result["trace"]["events"][0]["type"], "water.contact_detected")
+
+    def test_household_fleet_aggregates_outcomes_and_keeps_one_trace(self):
+        result = simulate_fleet(
+            "water-fleet",
+            spec_for("water_leak", households=3),
+        )
+        summary = result["fleetSummary"]
+        event_types = [event["type"] for event in result["trace"]["events"]]
+
+        self.assertEqual(summary["requestedHouseholds"], 3)
+        self.assertEqual(summary["processedHouseholds"], 3)
+        self.assertEqual(
+            summary["totalSensors"],
+            (sum(DEFAULT_SENSOR_COUNTS.values()) - DEFAULT_SENSOR_COUNTS["extra_siren"]) * 3,
+        )
+        self.assertEqual(summary["totalDevices"], sum(DEFAULT_SENSOR_COUNTS.values()) * 3)
+        self.assertEqual(summary["eventCount"], len(event_types) * 3)
+        self.assertEqual(summary["eventTypeCounts"]["water.contact_detected"], 3)
+        self.assertEqual(summary["alarmHouseholds"], 3)
+        self.assertEqual(summary["monitoringDispatchedHouseholds"], 3)
+        self.assertEqual(result["trace"]["householdId"], "household-00001")
+        self.assertEqual(result["trace"]["events"][0]["deviceId"], "household-00001-water-01")
+        self.assertEqual(result["sensorCount"], sum(DEFAULT_SENSOR_COUNTS.values()) - 1)
+
+    def test_fleet_completion_time_is_after_the_last_household(self):
+        last_household_completion = None
+
+        def simulate_household(run_name, spec, household_id):
+            nonlocal last_household_completion
+            last_household_completion = datetime.now(timezone.utc)
+            return {
+                "trace": {"events": []},
+                "alarmRaised": False,
+                "cloudDelivered": False,
+                "monitoringDispatched": False,
+                "mobileNotified": False,
+                "sensorCount": 1,
+                "completedAt": last_household_completion.isoformat(),
+            }
+
+        with patch("sensor_simulator.simulate_run", side_effect=simulate_household):
+            result = simulate_fleet(
+                "timed-fleet",
+                spec_for("entry_alarm", households=2),
+            )
+
+        self.assertIsNotNone(last_household_completion)
+        self.assertGreaterEqual(
+            datetime.fromisoformat(result["completedAt"]),
+            last_household_completion,
+        )
+
+    def test_maximum_fleet_is_simulated_with_bounded_trace_and_rejects_invalid_sizes(self):
+        result = simulate_fleet(
+            "maximum-fleet",
+            spec_for("entry_alarm", households=MAX_HOUSEHOLDS),
+        )
+        summary = result["fleetSummary"]
+
+        self.assertEqual(summary["processedHouseholds"], MAX_HOUSEHOLDS)
+        self.assertEqual(
+            summary["eventCount"],
+            len(result["trace"]["events"]) * MAX_HOUSEHOLDS,
+        )
+        self.assertEqual(result["trace"]["householdId"], "household-00001")
+        self.assertLess(len(json.dumps(result)), 25_000)
+
+        for invalid_size in (0, MAX_HOUSEHOLDS + 1, True):
+            with self.subTest(households=invalid_size):
+                with self.assertRaisesRegex(ValueError, "Households must be an integer"):
+                    simulate_fleet(
+                        "invalid-fleet",
+                        spec_for("entry_alarm", households=invalid_size),
+                    )
 
     def test_temperature_crosses_configured_threshold(self):
         result = simulate_run(

@@ -13,9 +13,10 @@ and the product categories shown in [Sensors.jpg](./Sensors.jpg).
   classification scenarios, glass-material limitations, environmental alerts, panic
   alarm style, linked siren outputs, and optional monitoring dispatch.
 - A `TestSuiteRun` CRD stores a scenario, household scale, virtual sensor inventory,
-  run phase, verdict, and timestamped event trace.
+  run phase, verdict, representative event trace, and aggregated fleet results.
 - A FastAPI control-plane deployment serves the GUI and API. A separate simulator
-  worker deployment consumes pending CRDs and writes status results.
+  worker deployment simulates each requested household (up to 5,000), then writes
+  aggregate event/outcome counts and the first household's trace.
 - Namespaced, separate API/worker service accounts and roles; a `ClusterIP` service;
   non-root containers and resource requests/limits.
 - A WSL launcher exposes the GUI at `http://localhost:7000` using
@@ -84,8 +85,10 @@ fault profile. Scenarios include:
 
 The worker records the expected device event, Base Station decision, siren outputs,
 cloud delivery, optional monitoring dispatch, mobile notification, and completion in
-the run's CRD status. A total communications outage becomes a drift failure; Wi-Fi loss
-with a modeled LTE backup records the failover path.
+each virtual household's modeled journey. The CRD status contains event and outcome
+totals for the fleet while retaining only the first household's ordered trace, keeping
+status documents bounded. A total communications outage becomes a drift failure;
+Wi-Fi loss with a modeled LTE backup records the failover path.
 
 ## Inspect resources and run tests
 
@@ -98,6 +101,8 @@ curl http://localhost:7000/api/runs
 python3 -m unittest discover -s simplisafe-tps-demo/tests -v
 ```
 
-The simulator trace represents one synthetic household even if `households` is larger;
-the field indicates intended scale, not that thousands of devices are instantiated in
-this local demo.
+Each requested household is run through the same deterministic software scenario.
+The trace represents `household-00001`; `fleetSummary` records aggregate event,
+alarm, delivery, monitoring, mobile, sensor, and installed-device counts. This is
+bounded software simulation, not a pod, physical sensor, or independently randomized
+home per household, and its timings are not measured product or HIL results.
