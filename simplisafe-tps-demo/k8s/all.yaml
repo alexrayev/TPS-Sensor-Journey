@@ -1,0 +1,346 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tps-system
+  labels:
+    app.kubernetes.io/part-of: tps-demo
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tps-api
+  namespace: tps-system
+automountServiceAccountToken: true
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tps-worker
+  namespace: tps-system
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tps-api
+  namespace: tps-system
+rules:
+  - apiGroups: ["tps.simplisafe.io"]
+    resources: ["testsuiteruns"]
+    verbs: ["list", "create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tps-worker
+  namespace: tps-system
+rules:
+  - apiGroups: ["tps.simplisafe.io"]
+    resources: ["testsuiteruns"]
+    verbs: ["list"]
+  - apiGroups: ["tps.simplisafe.io"]
+    resources: ["testsuiteruns/status"]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tps-api
+  namespace: tps-system
+subjects:
+  - kind: ServiceAccount
+    name: tps-api
+    namespace: tps-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tps-api
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tps-worker
+  namespace: tps-system
+subjects:
+  - kind: ServiceAccount
+    name: tps-worker
+    namespace: tps-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tps-worker
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: testsuiteruns.tps.simplisafe.io
+spec:
+  group: tps.simplisafe.io
+  names:
+    kind: TestSuiteRun
+    listKind: TestSuiteRunList
+    plural: testsuiteruns
+    singular: testsuiterun
+    shortNames: ["tsr"]
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Scenario
+          type: string
+          jsonPath: .spec.scenario
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Verdict
+          type: string
+          jsonPath: .status.verdict
+        - name: Sensors
+          type: integer
+          jsonPath: .status.sensorCount
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: ["spec"]
+          properties:
+            spec:
+              type: object
+              required: ["suiteName", "firmwareVersion", "scenario"]
+              properties:
+                suiteName:
+                  type: string
+                  minLength: 1
+                firmwareVersion:
+                  type: string
+                  minLength: 1
+                scenario:
+                  type: string
+                  enum:
+                    - entry_alarm
+                    - motion_alarm
+                    - motion_pet_filter
+                    - glassbreak_standard
+                    - glassbreak_tempered
+                    - water_leak
+                    - temperature_low
+                    - panic_button
+                    - smoke_alarm
+                    - co_alarm
+                    - cooking_nuisance
+                households:
+                  type: integer
+                  minimum: 1
+                  maximum: 5000
+                  default: 1
+                sensorCounts:
+                  type: object
+                  properties:
+                    entry: {type: integer, minimum: 0, maximum: 1000}
+                    motion_gen1: {type: integer, minimum: 0, maximum: 1000}
+                    motion_gen2: {type: integer, minimum: 0, maximum: 1000}
+                    glassbreak: {type: integer, minimum: 0, maximum: 1000}
+                    temperature: {type: integer, minimum: 0, maximum: 1000}
+                    water: {type: integer, minimum: 0, maximum: 1000}
+                    panic: {type: integer, minimum: 0, maximum: 1000}
+                    smoke_co: {type: integer, minimum: 0, maximum: 1000}
+                    extra_siren: {type: integer, minimum: 0, maximum: 1000}
+                professionalMonitoring:
+                  type: boolean
+                  default: true
+                panicAlarmStyle:
+                  type: string
+                  enum: ["audible", "silent"]
+                  default: audible
+                chaosProfile:
+                  type: string
+                  enum: ["none", "wifi_blackhole_lte_failover", "cellular_outage"]
+                  default: none
+                temperatureThresholdF:
+                  type: number
+                  minimum: -20
+                  maximum: 140
+                  default: 41
+            status:
+              type: object
+              properties:
+                phase:
+                  type: string
+                  enum: ["Pending", "Running", "Completed", "Failed"]
+                verdict:
+                  type: string
+                  enum: ["PASS", "DRIFT_DETECTED", "ERROR"]
+                scenario:
+                  type: string
+                scenarioName:
+                  type: string
+                summary:
+                  type: string
+                sensorType:
+                  type: string
+                sensorName:
+                  type: string
+                sensorInventory:
+                  type: object
+                  additionalProperties:
+                    type: integer
+                sensorCount:
+                  type: integer
+                households:
+                  type: integer
+                alarmRaised:
+                  type: boolean
+                sirenAudible:
+                  type: boolean
+                cloudDelivered:
+                  type: boolean
+                monitoringDispatched:
+                  type: boolean
+                mobileNotified:
+                  type: boolean
+                networkPath:
+                  type: string
+                syntheticTiming:
+                  type: boolean
+                worker:
+                  type: string
+                startedAt:
+                  type: string
+                  format: date-time
+                completedAt:
+                  type: string
+                  format: date-time
+                trace:
+                  type: object
+                  x-kubernetes-preserve-unknown-fields: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tps-control-plane
+  namespace: tps-system
+  labels:
+    app.kubernetes.io/name: tps-control-plane
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tps
+  template:
+    metadata:
+      labels:
+        app: tps
+        app.kubernetes.io/name: tps-control-plane
+    spec:
+      serviceAccountName: tps-api
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: simplisafe-tps:v2
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /api/healthz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /api/healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tps-simulator
+  namespace: tps-system
+  labels:
+    app.kubernetes.io/name: tps-simulator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tps-simulator
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tps-simulator
+    spec:
+      serviceAccountName: tps-worker
+      nodeSelector:
+        tps.simplisafe.io/node-pool: virtual-fleet
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: simulator-worker
+          image: simplisafe-tps:v2
+          imagePullPolicy: IfNotPresent
+          command: ["python", "worker.py"]
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tps-svc
+  namespace: tps-system
+spec:
+  type: ClusterIP
+  selector:
+    app: tps
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

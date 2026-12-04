@@ -1,0 +1,152 @@
+from __future__ import annotations
+
+import re
+import uuid
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
+from kubernetes import client, config
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from sensor_simulator import (
+    DEFAULT_SENSOR_COUNTS,
+    SCENARIOS,
+    SENSOR_CATALOG,
+    validate_sensor_counts,
+)
+
+NAMESPACE = "tps-system"
+GROUP = "tps.simplisafe.io"
+VERSION = "v1alpha1"
+PLURAL = "testsuiteruns"
+
+config.load_incluster_config()
+custom_api = client.CustomObjectsApi()
+UI_HTML = Path(__file__).with_name("index.html").read_text(encoding="utf-8")
+
+app = FastAPI(title="SimpliSafe TPS Sensor Journey Simulator")
+
+
+class RunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    name: str = Field(min_length=1, max_length=52)
+    firmware_version: str = Field(alias="firmwareVersion", min_length=1, max_length=60)
+    scenario: str
+    households: int = Field(default=1, ge=1, le=5000)
+    sensor_counts: dict[str, int] = Field(
+        default_factory=lambda: dict(DEFAULT_SENSOR_COUNTS),
+        alias="sensorCounts",
+    )
+    professional_monitoring: bool = Field(default=True, alias="professionalMonitoring")
+    panic_alarm_style: Literal["audible", "silent"] = Field(
+        default="audible",
+        alias="panicAlarmStyle",
+    )
+    chaos_profile: Literal[
+        "none",
+        "wifi_blackhole_lte_failover",
+        "cellular_outage",
+    ] = Field(default="none", alias="chaosProfile")
+    temperature_threshold_f: float = Field(
+        default=41,
+        ge=-20,
+        le=140,
+        alias="temperatureThresholdF",
+    )
+
+    @model_validator(mode="after")
+    def validate_inventory(self) -> RunRequest:
+        validate_sensor_counts(self.scenario, self.sensor_counts)
+        return self
+
+
+@app.get("/", response_class=HTMLResponse)
+def ui() -> str:
+    return UI_HTML
+
+
+@app.get("/api/healthz")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/api/sensors")
+def get_sensors() -> dict[str, object]:
+    return {
+        "sensors": SENSOR_CATALOG,
+        "defaultCounts": DEFAULT_SENSOR_COUNTS,
+        "modelNotice": "Product-informed event simulation; not connected to physical SimpliSafe devices.",
+    }
+
+
+@app.get("/api/scenarios")
+def get_scenarios() -> dict[str, object]:
+    return {"scenarios": SCENARIOS}
+
+
+def _trace_event_count(run: dict[str, object]) -> int:
+    status = run.get("status")
+    if not isinstance(status, dict):
+        return 0
+
+    trace = status.get("trace")
+    if not isinstance(trace, dict):
+        return 0
+
+    events = trace.get("events")
+    return len(events) if isinstance(events, list) else 0
+
+
+@app.get("/api/runs")
+def get_runs() -> dict[str, object]:
+    response = custom_api.list_namespaced_custom_object(
+        GROUP, VERSION, NAMESPACE, PLURAL, limit=100
+    )
+    runs = response.get("items", [])
+    runs.sort(
+        key=lambda run: run.get("metadata", {}).get("creationTimestamp", ""),
+        reverse=True,
+    )
+    completed = [
+        run for run in runs if run.get("status", {}).get("phase") == "Completed"
+    ]
+    return {
+        "runs": runs,
+        "stats": {
+            "total": len(runs),
+            "completed": len(completed),
+            "passed": sum(
+                run.get("status", {}).get("verdict") == "PASS"
+                for run in completed
+            ),
+            "drift": sum(
+                run.get("status", {}).get("verdict") == "DRIFT_DETECTED"
+                for run in completed
+            ),
+            "sensorEvents": sum(_trace_event_count(run) for run in runs),
+        },
+    }
+
+
+@app.post("/api/runs", status_code=201)
+def post_run(request: RunRequest) -> dict[str, object]:
+    slug = re.sub(r"[^a-z0-9-]+", "-", request.name.lower()).strip("-")
+    run_name = f"{slug[:48].rstrip('-') or 'sensor-run'}-{uuid.uuid4().hex[:6]}"
+    spec = request.model_dump(by_alias=True, exclude={"name"})
+    spec["suiteName"] = SCENARIOS[request.scenario]["name"]
+    body = {
+        "apiVersion": f"{GROUP}/{VERSION}",
+        "kind": "TestSuiteRun",
+        "metadata": {
+            "name": run_name,
+            "namespace": NAMESPACE,
+            "labels": {"app.kubernetes.io/managed-by": "tps-api"},
+        },
+        "spec": spec,
+    }
+    return custom_api.create_namespaced_custom_object(
+        GROUP, VERSION, NAMESPACE, PLURAL, body
+    )

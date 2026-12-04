@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TPS Sensor Journey Simulator</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+      background: #0b1220;
+      color: #e5edf7;
+    }
+    body { margin: 0 auto; max-width: 1280px; padding: 28px 20px 60px; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { margin-bottom: 8px; color: #7dd3fc; font-size: clamp(24px, 4vw, 36px); }
+    h2 { font-size: 19px; }
+    .muted { color: #a6b5c8; }
+    .notice { border-left: 4px solid #fbbf24; background: #2b2616; padding: 12px 14px; border-radius: 6px; margin: 20px 0; }
+    .grid { display: grid; gap: 14px; }
+    .stats { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin: 20px 0; }
+    .sensor-grid { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+    .card, .panel { background: #151f30; border: 1px solid #2b3a50; border-radius: 10px; padding: 16px; }
+    .stat strong { display: block; font-size: 26px; margin-top: 6px; color: #7dd3fc; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+    label { display: block; font-size: 13px; font-weight: 650; color: #c9d6e5; margin-bottom: 6px; }
+    input, select {
+      box-sizing: border-box;
+      width: 100%;
+      border: 1px solid #42536b;
+      border-radius: 6px;
+      background: #0b1220;
+      color: #f1f5f9;
+      padding: 9px 10px;
+      min-height: 38px;
+    }
+    input[type="checkbox"] { width: auto; min-height: 0; accent-color: #0284c7; }
+    .check-row { display: flex; align-items: center; gap: 8px; margin-top: 24px; }
+    .check-row label { margin: 0; }
+    .inventory { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 12px 0 18px; }
+    .inventory-row { display: grid; grid-template-columns: 1fr 72px; align-items: center; gap: 10px; }
+    .inventory-row label { margin: 0; }
+    button {
+      border: 0; border-radius: 6px; background: #0284c7; color: white;
+      padding: 10px 15px; font-weight: 700; cursor: pointer;
+    }
+    button:hover { background: #0369a1; }
+    button.secondary { background: #334155; }
+    .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 800px; }
+    th, td { padding: 10px; border-bottom: 1px solid #2b3a50; text-align: left; vertical-align: top; }
+    th { color: #a6b5c8; font-size: 12px; text-transform: uppercase; }
+    .PASS { color: #34d399; font-weight: 750; }
+    .DRIFT_DETECTED, .ERROR { color: #fb7185; font-weight: 750; }
+    .Running, .Pending { color: #fbbf24; font-weight: 700; }
+    .sensor-name { color: #7dd3fc; margin-bottom: 5px; }
+    .sensor-source { font-size: 12px; }
+    .message { min-height: 20px; margin-top: 12px; color: #fbbf24; }
+    pre { max-height: 440px; overflow: auto; background: #070d17; border: 1px solid #2b3a50; padding: 14px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    @media (max-width: 600px) {
+      body { padding: 18px 12px 40px; }
+      .toolbar { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>TPS Sensor Journey Simulator</h1>
+    <p class="muted">Product-informed sensor events, Base Station decisions, alarm outputs, cloud delivery, and optional monitoring dispatch.</p>
+  </header>
+
+  <div class="notice">
+    <strong>Prototype boundary:</strong> This is a synthetic software model based on public product descriptions.
+    It does not connect to, control, or reproduce SimpliSafe hardware, wireless protocols, firmware, or real response timings.
+  </div>
+
+  <section class="grid stats" aria-label="Run summary">
+    <div class="card stat">Runs<strong id="stat-runs">0</strong></div>
+    <div class="card stat">Completed<strong id="stat-completed">0</strong></div>
+    <div class="card stat">Passed<strong id="stat-passed">0</strong></div>
+    <div class="card stat">Drift alerts<strong id="stat-drift">0</strong></div>
+    <div class="card stat">Recorded events<strong id="stat-events">0</strong></div>
+  </section>
+
+  <section class="panel">
+    <h2>Configure a sensor journey</h2>
+    <form id="run-form">
+      <div class="form-grid">
+        <div>
+          <label for="run-name">Run name</label>
+          <input id="run-name" name="name" value="sensor-journey-demo" required maxlength="52">
+        </div>
+        <div>
+          <label for="firmware">Firmware version (label)</label>
+          <input id="firmware" name="firmwareVersion" value="fw-demo-1.0" required maxlength="60">
+        </div>
+        <div>
+          <label for="scenario">Journey</label>
+          <select id="scenario" name="scenario" required></select>
+        </div>
+        <div>
+          <label for="households">Virtual household scale</label>
+          <input id="households" name="households" type="number" min="1" max="5000" value="1" required>
+        </div>
+        <div>
+          <label for="chaos">Network condition</label>
+          <select id="chaos" name="chaosProfile">
+            <option value="none">Normal network</option>
+            <option value="wifi_blackhole_lte_failover">Wi-Fi loss, LTE backup</option>
+            <option value="cellular_outage">Wi-Fi and cellular unavailable</option>
+          </select>
+        </div>
+        <div>
+          <label for="panic-style">Panic button alarm output</label>
+          <select id="panic-style" name="panicAlarmStyle">
+            <option value="audible">Audible</option>
+            <option value="silent">Silent</option>
+          </select>
+        </div>
+        <div>
+          <label for="temperature-threshold">Low temperature threshold (F)</label>
+          <input id="temperature-threshold" name="temperatureThresholdF" type="number" min="-20" max="140" value="41">
+        </div>
+        <div class="check-row">
+          <input id="monitoring" name="professionalMonitoring" type="checkbox" checked>
+          <label for="monitoring">Model professional monitoring enabled</label>
+        </div>
+      </div>
+
+      <h3>Installed sensor inventory</h3>
+      <p class="muted">Counts represent a modeled household inventory. Runs record one representative household trace.</p>
+      <div class="inventory" id="sensor-inventory"></div>
+      <button id="submit-run" type="submit">Create and simulate run</button>
+      <p id="form-message" class="message" role="status"></p>
+    </form>
+  </section>
+
+  <section class="panel" style="margin-top:16px">
+    <div class="toolbar">
+      <div>
+        <h2 style="margin-bottom:4px">Sensor catalog</h2>
+        <p class="muted">Product facts link to public SimpliSafe pages; simulated event semantics are explicitly illustrative.</p>
+      </div>
+      <button class="secondary" id="refresh" type="button">Refresh</button>
+    </div>
+    <div id="sensor-catalog" class="grid sensor-grid"></div>
+  </section>
+
+  <section class="panel" style="margin-top:16px">
+    <h2>Recent TestSuiteRun resources</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>Run</th><th>Journey</th><th>Inventory</th><th>Phase</th><th>Verdict</th><th>Actions</th>
+        </tr></thead>
+        <tbody id="runs-body"></tbody>
+      </table>
+    </div>
+    <p id="load-message" class="message" role="status"></p>
+  </section>
+
+  <section class="panel" style="margin-top:16px">
+    <h2>Selected run trace</h2>
+    <pre id="trace">Select a run to inspect its ordered synthetic events.</pre>
+  </section>
+
+  <script>
+    const formMessage = document.getElementById("form-message");
+    const loadMessage = document.getElementById("load-message");
+    let runs = [];
+
+    function element(tag, text, className) {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      if (className) node.className = className;
+      return node;
+    }
+
+    async function readJson(response) {
+      const body = await response.json();
+      if (!response.ok) {
+        const detail = body.detail;
+        throw new Error(Array.isArray(detail) ? detail.map(item => item.msg).join("; ") : detail || response.statusText);
+      }
+      return body;
+    }
+
+    async function loadSensors() {
+      const result = await readJson(await fetch("/api/sensors"));
+      const inventory = document.getElementById("sensor-inventory");
+      const catalog = document.getElementById("sensor-catalog");
+      inventory.replaceChildren();
+      catalog.replaceChildren();
+
+      for (const sensor of result.sensors) {
+        const row = element("div", undefined, "inventory-row");
+        const label = element("label", sensor.name);
+        label.htmlFor = `count-${sensor.id}`;
+        const input = element("input");
+        input.type = "number";
+        input.id = `count-${sensor.id}`;
+        input.min = "0";
+        input.max = "1000";
+        input.value = result.defaultCounts[sensor.id] ?? 0;
+        input.dataset.sensorId = sensor.id;
+        input.setAttribute("aria-label", `${sensor.name} count`);
+        row.append(label, input);
+        inventory.append(row);
+
+        const card = element("article", undefined, "card");
+        card.append(element("h3", sensor.name, "sensor-name"));
+        card.append(element("p", sensor.category, "muted"));
+        card.append(element("p", sensor.publicBehavior));
+        card.append(element("p", sensor.notes, "muted"));
+        if (sensor.batteryInfo) card.append(element("p", `Battery: ${sensor.batteryInfo}`, "muted"));
+        if (sensor.source) {
+          const source = element("a", "Official product information", "sensor-source");
+          source.href = sensor.source;
+          source.target = "_blank";
+          source.rel = "noopener noreferrer";
+          card.append(source);
+        }
+        catalog.append(card);
+      }
+    }
+
+    async function loadScenarios() {
+      const result = await readJson(await fetch("/api/scenarios"));
+      const select = document.getElementById("scenario");
+      select.replaceChildren();
+      for (const [id, scenario] of Object.entries(result.scenarios)) {
+        const option = element("option", `${scenario.name} — ${scenario.description}`);
+        option.value = id;
+        select.append(option);
+      }
+    }
+
+    function inventoryFor(spec) {
+      const counts = spec.sensorCounts || {};
+      return Object.entries(counts).filter(([, count]) => count > 0)
+        .map(([sensor, count]) => `${sensor}: ${count}`).join(", ") || "No sensors";
+    }
+
+    function selectRun(run) {
+      document.getElementById("trace").textContent = JSON.stringify({
+        run: run.metadata?.name,
+        spec: run.spec,
+        status: run.status || { phase: "Pending" }
+      }, null, 2);
+    }
+
+    async function loadRuns() {
+      try {
+        const data = await readJson(await fetch("/api/runs"));
+        runs = data.runs;
+        document.getElementById("stat-runs").textContent = data.stats.total;
+        document.getElementById("stat-completed").textContent = data.stats.completed;
+        document.getElementById("stat-passed").textContent = data.stats.passed;
+        document.getElementById("stat-drift").textContent = data.stats.drift;
+        document.getElementById("stat-events").textContent = data.stats.sensorEvents;
+        const body = document.getElementById("runs-body");
+        body.replaceChildren();
+        for (const run of runs) {
+          const row = document.createElement("tr");
+          const spec = run.spec || {};
+          const status = run.status || {};
+          row.append(element("td", run.metadata?.name || "unnamed"));
+          row.append(element("td", status.scenarioName || spec.scenario || "Legacy run"));
+          row.append(element("td", inventoryFor(spec)));
+          row.append(element("td", status.phase || "Pending", status.phase || "Pending"));
+          row.append(element("td", status.verdict || "—", status.verdict || ""));
+          const action = element("td");
+          const inspect = element("button", "Inspect", "secondary");
+          inspect.type = "button";
+          inspect.addEventListener("click", () => selectRun(run));
+          action.append(inspect);
+          row.append(action);
+          body.append(row);
+        }
+        loadMessage.textContent = "";
+      } catch (error) {
+        loadMessage.textContent = `Unable to load runs: ${error.message}`;
+      }
+    }
+
+    document.getElementById("run-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = document.getElementById("submit-run");
+      button.disabled = true;
+      formMessage.textContent = "Creating TestSuiteRun…";
+      const sensorCounts = {};
+      for (const input of document.querySelectorAll("[data-sensor-id]")) {
+        sensorCounts[input.dataset.sensorId] = Number(input.value);
+      }
+      const payload = {
+        name: document.getElementById("run-name").value,
+        firmwareVersion: document.getElementById("firmware").value,
+        scenario: document.getElementById("scenario").value,
+        households: Number(document.getElementById("households").value),
+        sensorCounts,
+        chaosProfile: document.getElementById("chaos").value,
+        panicAlarmStyle: document.getElementById("panic-style").value,
+        temperatureThresholdF: Number(document.getElementById("temperature-threshold").value),
+        professionalMonitoring: document.getElementById("monitoring").checked
+      };
+      try {
+        const created = await readJson(await fetch("/api/runs", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(payload)
+        }));
+        formMessage.textContent = `Created ${created.metadata.name}`;
+        await loadRuns();
+        selectRun(created);
+      } catch (error) {
+        formMessage.textContent = `Run was not created: ${error.message}`;
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    document.getElementById("refresh").addEventListener("click", loadRuns);
+    Promise.all([loadSensors(), loadScenarios(), loadRuns()])
+      .catch(error => { loadMessage.textContent = `Unable to initialize dashboard: ${error.message}`; });
+    setInterval(loadRuns, 3000);
+  </script>
+</body>
+</html>

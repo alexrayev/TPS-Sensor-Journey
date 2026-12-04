@@ -1,0 +1,60 @@
+apiVersion: tps.simplisafe.io/v1alpha1
+kind: TestSuiteRun
+metadata:
+  name: entry-alarm-lte-failover
+  namespace: tps-system
+spec:
+  suiteName: "Entry contact -> Base Station -> LTE backup -> monitoring"
+  firmwareVersion: "fw-demo-1.0"
+  scenario: entry_alarm
+  households: 10
+  sensorCounts:
+    entry: 2
+    motion_gen1: 0
+    motion_gen2: 1
+    glassbreak: 1
+    temperature: 1
+    water: 1
+    panic: 1
+    smoke_co: 1
+    extra_siren: 1
+  professionalMonitoring: true
+  panicAlarmStyle: audible
+  chaosProfile: wifi_blackhole_lte_failover
+  temperatureThresholdF: 41
+---
+apiVersion: tps.simplisafe.io/v1alpha1
+kind: TestSuiteRun
+metadata:
+  name: glassbreak-tempered-negative
+  namespace: tps-system
+spec:
+  suiteName: "Unsupported glass material should not trigger detection"
+  firmwareVersion: "fw-demo-1.0"
+  scenario: glassbreak_tempered
+  households: 1
+  sensorCounts:
+    glassbreak: 1
+    extra_siren: 1
+  professionalMonitoring: true
+  panicAlarmStyle: audible
+  chaosProfile: none
+  temperatureThresholdF: 41
+---
+apiVersion: tps.simplisafe.io/v1alpha1
+kind: TestSuiteRun
+metadata:
+  name: freeze-threshold-alert
+  namespace: tps-system
+spec:
+  suiteName: "Low temperature threshold crossing"
+  firmwareVersion: "fw-demo-1.0"
+  scenario: temperature_low
+  households: 1
+  sensorCounts:
+    temperature: 1
+    extra_siren: 1
+  professionalMonitoring: true
+  panicAlarmStyle: audible
+  chaosProfile: none
+  temperatureThresholdF: 41
