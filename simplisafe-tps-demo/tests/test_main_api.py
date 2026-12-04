@@ -12,6 +12,14 @@ with patch.object(config, "load_incluster_config"):
 
 
 class RunApiTests(unittest.TestCase):
+    def test_prometheus_metrics_endpoint_exposes_tps_and_process_metrics(self):
+        response = main.get_metrics()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"tps_http_requests_total", response.body)
+        self.assertIn(b"tps_runs_submitted_total", response.body)
+        self.assertIn(b"process_resident_memory_bytes", response.body)
+
     def test_run_stats_ignore_legacy_trace_shapes(self):
         items = [
             {

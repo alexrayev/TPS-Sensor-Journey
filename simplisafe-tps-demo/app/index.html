@@ -47,6 +47,10 @@
     button:hover { background: #0369a1; }
     button.secondary { background: #334155; }
     .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 12px; margin: 18px 0; }
+    .nav-links a, .monitoring-links a { color: #7dd3fc; font-weight: 700; }
+    .monitoring-links { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 14px; }
+    .dashboard-frame { width: 100%; min-height: 900px; border: 1px solid #2b3a50; border-radius: 8px; background: #070d17; }
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; min-width: 800px; }
     th, td { padding: 10px; border-bottom: 1px solid #2b3a50; text-align: left; vertical-align: top; }
@@ -70,6 +74,12 @@
     <p class="muted">Product-informed sensor events, Base Station decisions, alarm outputs, cloud delivery, and optional monitoring dispatch.</p>
   </header>
 
+  <nav class="nav-links" aria-label="Main navigation">
+    <a href="#simulator-view">Sensor journeys</a>
+    <a href="#monitoring-view">Monitoring</a>
+  </nav>
+
+  <main id="simulator-view">
   <div class="notice">
     <strong>Prototype boundary:</strong> This is a synthetic software model based on public product descriptions.
     It does not connect to, control, or reproduce SimpliSafe hardware, wireless protocols, firmware, or real response timings.
@@ -164,6 +174,30 @@
   <section class="panel" style="margin-top:16px">
     <h2>Selected run trace</h2>
     <pre id="trace">Select a run to inspect its ordered synthetic events.</pre>
+  </section>
+  </main>
+
+  <section class="panel" id="monitoring-view" style="margin-top:16px">
+    <h2>Cluster performance and TPS monitoring</h2>
+    <p class="muted">
+      Live Prometheus metrics for TPS runs, API/worker health, Kubernetes nodes, pods,
+      container CPU/memory, and restarts. Data refreshes every 30 seconds.
+    </p>
+    <div class="monitoring-links">
+      <a href="http://localhost:3000/d/tps-observability/tps-and-cluster-overview?orgId=1&amp;kiosk=tv&amp;refresh=30s" target="_blank" rel="noopener noreferrer">Open full Grafana dashboard</a>
+      <a href="http://localhost:9090/targets" target="_blank" rel="noopener noreferrer">Prometheus scrape targets</a>
+    </div>
+    <iframe
+      class="dashboard-frame"
+      title="TPS and Kubernetes cluster performance dashboard"
+      src="http://localhost:3000/d/tps-observability/tps-and-cluster-overview?orgId=1&amp;kiosk=tv&amp;refresh=30s"
+      loading="lazy"
+      referrerpolicy="no-referrer">
+    </iframe>
+    <p class="muted">
+      Keep <code>start_tps_wsl.sh</code> running to maintain the local-only forwards:
+      GUI 7000, Grafana 3000, and Prometheus 9090.
+    </p>
   </section>
 
   <script>

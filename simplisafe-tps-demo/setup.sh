@@ -5,7 +5,7 @@ CLUSTER_NAME="simplisafe-tps"
 NAMESPACE="tps-system"
 
 echo "=== 1. Checking prerequisites ==="
-for cmd in docker kind kubectl; do
+for cmd in docker kind kubectl helm python3; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
     echo "ERROR: '$cmd' is not installed or not in PATH." >&2
     exit 1
@@ -44,6 +44,9 @@ kubectl delete serviceaccount tps-sa -n "$NAMESPACE" --ignore-not-found=true
 echo "=== 9. Applying sample sensor journeys ==="
 kubectl apply -f k8s/samples.yaml
 
+echo "=== 10. Installing Prometheus, Grafana, and cluster metrics ==="
+bash ./setup_observability.sh
+
 echo ""
-echo "TPS sensor journey prototype is ready."
-echo "Run ./start_tps_wsl.sh to open the GUI on port 7000."
+echo "TPS sensor journey prototype and observability stack are ready."
+echo "Run ./start_tps_wsl.sh to open the GUI and monitoring dashboards."

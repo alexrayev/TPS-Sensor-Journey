@@ -3,13 +3,17 @@ from __future__ import annotations
 import re
 import uuid
 from pathlib import Path
+from time import perf_counter
 from typing import Literal
 
-from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, Response
 from kubernetes import client, config
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from starlette.middleware.base import RequestResponseEndpoint
 
+from metrics import HTTP_REQUEST_DURATION, HTTP_REQUESTS, RUNS_SUBMITTED
 from sensor_simulator import (
     DEFAULT_SENSOR_COUNTS,
     MAX_HOUSEHOLDS,
@@ -69,9 +73,32 @@ def ui() -> str:
     return UI_HTML
 
 
+@app.middleware("http")
+async def instrument_http_requests(
+    request: Request,
+    call_next: RequestResponseEndpoint,
+) -> Response:
+    started_at = perf_counter()
+    response = await call_next(request)
+    route = request.scope.get("route")
+    route_path = getattr(route, "path", "unmatched")
+    labels = {
+        "method": request.method,
+        "route": route_path,
+    }
+    HTTP_REQUESTS.labels(**labels, status=str(response.status_code)).inc()
+    HTTP_REQUEST_DURATION.labels(**labels).observe(perf_counter() - started_at)
+    return response
+
+
 @app.get("/api/healthz")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/metrics", include_in_schema=False)
+def get_metrics() -> Response:
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.get("/api/sensors")
@@ -158,6 +185,8 @@ def post_run(request: RunRequest) -> dict[str, object]:
         },
         "spec": spec,
     }
-    return custom_api.create_namespaced_custom_object(
+    created = custom_api.create_namespaced_custom_object(
         GROUP, VERSION, NAMESPACE, PLURAL, body
     )
+    RUNS_SUBMITTED.labels(scenario=request.scenario).inc()
+    return created

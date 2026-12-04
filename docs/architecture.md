@@ -30,6 +30,9 @@ observations and expected outcomes. It remains a **behavioral digital-twin sketc
   or randomized household per entry.
 - Product timings are not published or claimed. `elapsedMs` values only preserve
   synthetic event ordering.
+- The local observability stack scrapes TPS API/worker metrics, Kind node and
+  kubelet/cAdvisor metrics, and Kubernetes object-state metrics. Grafana presents these
+  together; it does not turn synthetic timings into device or service SLO evidence.
 
 ## 2. Sensor evidence and modeled behavior
 
@@ -107,13 +110,16 @@ flowchart LR
     Trace["Correlated run/event traces"]
     Metrics["Metrics · SLOs · cost"]
     Evidence["HIL logs · protocol and network evidence"]
-    Store["Operational trace and metric stores"]
+    Prometheus["Prometheus<br/>scrape · rules · time-series store"]
+    Grafana["Grafana<br/>TPS · node · namespace · pod dashboards"]
+    Store["Operational trace and evidence stores"]
     Triage["Failure classification and triage"]
     Verdict["Run verdict and drift report"]
     Trace --> Store
-    Metrics --> Store
+    Metrics --> Prometheus --> Grafana
     Evidence --> Store
     Store --> Triage --> Verdict
+    Grafana --> Triage
   end
 
   Physical["Physical HIL racks"]
@@ -121,6 +127,8 @@ flowchart LR
   Guardrails --> HIL
   Physical <--> HIL
   Twin --> Base
+  Twin -. "worker metrics" .-> Prometheus
+  API -. "API metrics" .-> Prometheus
   HIL --> Base
   Base --> Trace
   Rules --> Trace
@@ -136,28 +144,29 @@ The target architecture coordinates physical and virtual executions under a comm
 manifest. A representative security journey is **entry/motion event → Base Station
 alarm decision → siren → cloud/monitoring event → mobile notification**. The parity
 gate compares evidence from HIL and virtual journeys before a release is certified.
-No actual HIL rack, cloud gateway, mobile farm, Argo installation, or telemetry store
-is deployed by this prototype.
+No actual HIL rack, cloud gateway, mobile farm, Argo installation, or production
+telemetry store is deployed by this prototype. The separate local Kind observability
+stack described below is for development diagnostics only.
 
 ## 4. Local Kubernetes deployment
 
-The WSL startup script builds and loads `simplisafe-tps:v2`, applies namespaced
-resources, restarts both deployments to load the refreshed local image, waits for the
-API and worker, then forwards `localhost:7000` to `tps-svc:8080`. The Service is
-`ClusterIP`; the GUI is not exposed as a NodePort.
+The WSL startup script builds and loads `simplisafe-tps:v2`, applies the application
+resources, installs the version-pinned `kube-prometheus-stack` Helm chart, and starts
+local-only forwards for the TPS GUI, Grafana, and Prometheus. Application Services and
+monitoring Services are `ClusterIP`; none is exposed as a NodePort or Ingress.
 
 ```mermaid
 flowchart LR
-  Browser["Windows / WSL browser<br/>localhost:7000"]
+  Browser["Windows / WSL browser<br/>localhost:7000 · 3000 · 9090"]
   Launcher["start_tps_wsl.sh"]
-  Forward["kubectl port-forward<br/>7000 → service port 8080"]
+  Forward["kubectl port-forward<br/>7000 → 8080 · 3000 → 80 · 9090 → 9090"]
 
   subgraph Kind["Kind cluster: simplisafe-tps"]
     subgraph System["Namespace: tps-system"]
       APIService["tps-svc · ClusterIP :8080"]
       API["tps-control-plane<br/>FastAPI GUI and REST API"]
       CRD["TestSuiteRun CRD"]
-      Worker["tps-simulator<br/>separate Python worker"]
+      Worker["tps-simulator<br/>Python worker · metrics :8000"]
       APIRole["tps-api ServiceAccount<br/>Role: create and list runs"]
       WorkerRole["tps-worker ServiceAccount<br/>Role: list runs and patch status"]
       APIService --> API
@@ -166,12 +175,27 @@ flowchart LR
       APIRole -. "namespaced access" .-> API
       WorkerRole -. "namespaced access" .-> Worker
     end
+    subgraph Monitoring["Namespace: monitoring"]
+      Prometheus["Prometheus<br/>7-day ephemeral TSDB"]
+      Grafana["Grafana<br/>TPS and Kubernetes dashboards"]
+      KSM["kube-state-metrics"]
+      NodeExporter["node-exporter DaemonSet"]
+      Kubelet["kubelet / cAdvisor"]
+      KSM --> Prometheus
+      NodeExporter --> Prometheus
+      Kubelet --> Prometheus
+      Prometheus --> Grafana
+    end
     Node["Worker node<br/>virtual-fleet label"]
     Worker -. "nodeSelector" .-> Node
   end
 
   Launcher -. "build · load · apply" .-> Kind
   Browser --> Forward --> APIService
+  API -. "/metrics" .-> Prometheus
+  Worker -. ":8000/metrics" .-> Prometheus
+  Browser -->|"localhost:3000"| Grafana
+  Browser -->|"localhost:9090"| Prometheus
 ```
 
 SVG: [Local deployment](architecture/diagrams/local-deployment.svg).
@@ -187,11 +211,54 @@ SVG: [Local deployment](architecture/diagrams/local-deployment.svg).
 | `tps-api` ServiceAccount and Role | Create and list TestSuiteRun resources in `tps-system` |
 | `tps-worker` ServiceAccount and Role | List runs and patch their status in `tps-system` |
 | Kind worker node | Carries `tps.simplisafe.io/node-pool=virtual-fleet` and schedules the simulator worker |
+| `kube-prometheus-stack` Helm release | Prometheus Operator, Prometheus, Grafana, node-exporter, kube-state-metrics, and default Kubernetes dashboards |
+| `tps-worker-metrics` Service | Scrapes the worker's Prometheus endpoint on port 8000 |
+| Two `ServiceMonitor` resources | Scrape the API `/metrics` endpoint and worker metrics service every 30 seconds |
+| `tps-observability-dashboard` ConfigMap | Provisions TPS and Kind node/container performance panels in Grafana |
 
 Both containers run as a non-root UID, drop Linux capabilities, disallow privilege
 escalation, use a read-only root filesystem, and declare CPU/memory requests and limits.
 The API and worker use distinct namespaced RBAC roles; neither needs Pod create/delete
-permissions.
+permissions. The monitoring chart adds read-only cluster metrics permissions needed by
+Prometheus and kube-state-metrics.
+
+### Metrics and dashboards
+
+The API exposes `/metrics` on its existing HTTP Service. It reports HTTP request counts
+and latency, submitted runs, and default Python process metrics. The worker exposes
+`/metrics` on port 8000 and reports started/completed runs, processing duration,
+simulated households/events, pending runs, Kubernetes API errors, and process metrics.
+Metric labels use route templates, finite scenario/verdict values, and no run IDs to
+avoid unbounded time-series cardinality. TPS counters describe activity since the API
+or worker process started and reset when that pod restarts; completed `TestSuiteRun`
+resources remain the durable run history.
+
+Prometheus also scrapes node-exporter, kube-state-metrics, and kubelet/cAdvisor. The
+provisioned **TPS & Cluster Overview** dashboard combines TPS activity with Kind node
+CPU/memory, `tps-system` pod/container CPU/memory, and restarts. The chart supplies
+additional Kubernetes cluster, node, namespace, and pod dashboards.
+
+The dashboard is embedded in the existing GUI's **Monitoring** section. Full local
+views are `http://localhost:3000/d/tps-observability/tps-and-cluster-overview` (Grafana)
+and `http://localhost:9090/targets` (Prometheus scrape health). Grafana permits
+anonymous **Viewer** access only; the randomly generated admin password is stored in
+the `tps-grafana-admin` Secret. The port-forwards bind locally, and must not be changed
+to a public listener without adding authentication and access controls.
+
+Useful PromQL expressions:
+
+```promql
+100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])))
+100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)
+sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="tps-system",container!="",image!=""}[5m]))
+sum by (pod) (container_memory_working_set_bytes{namespace="tps-system",container!="",image!=""})
+sum(tps_simulated_events_total)
+```
+
+These node measurements describe the Kind node containers and their Kubernetes
+workloads, not the Windows/WSL host. Scrape and dashboard refresh intervals are 30
+seconds. Prometheus retains up to seven days in ephemeral storage; history is lost
+when its pod or the Kind cluster is recreated.
 
 ## 5. Sensor event journey
 
@@ -345,8 +412,10 @@ drift scores, OpenTelemetry spans, a real FinOps ledger, or AI triage.
 reuses the Kind cluster, builds and loads the image, applies `k8s/all.yaml`, restarts
 both deployments to pick up the refreshed local image, waits for the API and worker,
 removes the obsolete `tps-sa` ClusterRoleBinding/ClusterRole from the previous
-prototype, then applies `k8s/samples.yaml`. `start_tps_wsl.sh` runs setup and holds a
-`kubectl port-forward` at `localhost:7000 → tps-svc:8080`.
+prototype, then applies `k8s/samples.yaml`. `setup_observability.sh` installs chart version 94.5.0 and applies the TPS ServiceMonitors
+and dashboard. `start_tps_wsl.sh` runs setup and holds local-only port-forwards:
+`localhost:7000 → tps-svc:8080`, `localhost:3000 → Grafana:80`, and
+`localhost:9090 → Prometheus:9090`.
 
 ```bash
 ./start_tps_wsl.sh
@@ -357,9 +426,13 @@ Useful checks:
 ```bash
 kubectl --context kind-simplisafe-tps get tsr -n tps-system
 kubectl --context kind-simplisafe-tps get deploy,svc,pods -n tps-system
+kubectl --context kind-simplisafe-tps get deploy,svc,pods -n monitoring
+kubectl --context kind-simplisafe-tps get servicemonitors -n tps-system
 kubectl --context kind-simplisafe-tps logs -n tps-system deployment/tps-simulator
 curl http://localhost:7000/api/sensors
 curl http://localhost:7000/api/runs
+curl http://localhost:7000/metrics
+curl http://localhost:9090/api/v1/targets
 python3 -m unittest discover -s simplisafe-tps-demo/tests -v
 ```
 
@@ -377,6 +450,9 @@ python3 -m unittest discover -s simplisafe-tps-demo/tests -v
   observations and compare them statistically against virtual output.
 - Enforce tenant quotas, budgets, data retention, audit controls, network policies,
   secret management, and least-privilege cloud/IAM access.
+- Replace anonymous local Grafana access, ephemeral Prometheus storage, and the
+  development Helm configuration before any shared or production deployment; configure
+  alert routing and retention according to operational policy.
 - Distinguish product failure, simulator-model failure, infrastructure flake, and
   unavailable monitoring dependencies in release verdicts.
 - Add real OpenTelemetry collection, metrics, device logs, protocol evidence, and

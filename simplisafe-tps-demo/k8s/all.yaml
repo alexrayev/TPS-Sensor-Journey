@@ -360,6 +360,9 @@ spec:
           image: simplisafe-tps:v2
           imagePullPolicy: IfNotPresent
           command: ["python", "worker.py"]
+          ports:
+            - name: metrics
+              containerPort: 8000
           env:
             - name: POD_NAMESPACE
               valueFrom:
@@ -383,6 +386,8 @@ kind: Service
 metadata:
   name: tps-svc
   namespace: tps-system
+  labels:
+    app.kubernetes.io/name: tps-control-plane
 spec:
   type: ClusterIP
   selector:
@@ -391,3 +396,19 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tps-worker-metrics
+  namespace: tps-system
+  labels:
+    app.kubernetes.io/name: tps-simulator
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: tps-simulator
+  ports:
+    - name: metrics
+      port: 8000
+      targetPort: metrics
