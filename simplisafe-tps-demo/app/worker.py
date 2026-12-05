@@ -14,6 +14,7 @@ from metrics import (
     RUN_PROCESSING_DURATION,
     RUNS_COMPLETED,
     RUNS_STARTED,
+    SIMULATED_DEVICES,
     SIMULATED_EVENTS,
     SIMULATED_HOUSEHOLDS,
     WORKER_KUBERNETES_API_ERRORS,
@@ -78,16 +79,27 @@ async def process_run(api: client.CustomObjectsApi, item: dict[str, Any]) -> Non
             },
         )
         RUNS_COMPLETED.labels(scenario=scenario, verdict="ERROR").inc()
-        RUN_PROCESSING_DURATION.observe(perf_counter() - processing_started)
+        RUN_PROCESSING_DURATION.labels(scenario=scenario).observe(
+            perf_counter() - processing_started
+        )
         return
     _status_patch(api, name, result)
     RUNS_COMPLETED.labels(
         scenario=scenario,
         verdict=result["verdict"],
     ).inc()
-    SIMULATED_HOUSEHOLDS.inc(result["fleetSummary"]["processedHouseholds"])
-    SIMULATED_EVENTS.inc(result["fleetSummary"]["eventCount"])
-    RUN_PROCESSING_DURATION.observe(perf_counter() - processing_started)
+    households = result["fleetSummary"]["processedHouseholds"]
+    SIMULATED_HOUSEHOLDS.labels(scenario=scenario).inc(households)
+    SIMULATED_EVENTS.labels(scenario=scenario).inc(
+        result["fleetSummary"]["eventCount"]
+    )
+    for device, count in spec["sensorCounts"].items():
+        SIMULATED_DEVICES.labels(scenario=scenario, device=device).inc(
+            count * households
+        )
+    RUN_PROCESSING_DURATION.labels(scenario=scenario).observe(
+        perf_counter() - processing_started
+    )
     logger.info(
         "Completed run %s: phase=%s verdict=%s households=%d event_count=%d",
         name,

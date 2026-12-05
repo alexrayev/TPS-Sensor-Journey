@@ -31,8 +31,9 @@ observations and expected outcomes. It remains a **behavioral digital-twin sketc
 - Product timings are not published or claimed. `elapsedMs` values only preserve
   synthetic event ordering.
 - The local observability stack scrapes TPS API/worker metrics, Kind node and
-  kubelet/cAdvisor metrics, and Kubernetes object-state metrics. Grafana presents these
-  together; it does not turn synthetic timings into device or service SLO evidence.
+  kubelet/cAdvisor metrics, and Kubernetes object-state metrics. Separate Grafana
+  dashboards present system health and simulated test data; synthetic timings are not
+  device or service SLO evidence.
 
 ## 2. Sensor evidence and modeled behavior
 
@@ -111,7 +112,7 @@ flowchart LR
     Metrics["Metrics · SLOs · cost"]
     Evidence["HIL logs · protocol and network evidence"]
     Prometheus["Prometheus<br/>scrape · rules · time-series store"]
-    Grafana["Grafana<br/>TPS · node · namespace · pod dashboards"]
+    Grafana["Grafana<br/>System health · test analytics"]
     Store["Operational trace and evidence stores"]
     Triage["Failure classification and triage"]
     Verdict["Run verdict and drift report"]
@@ -177,7 +178,7 @@ flowchart LR
     end
     subgraph Monitoring["Namespace: monitoring"]
       Prometheus["Prometheus<br/>7-day ephemeral TSDB"]
-      Grafana["Grafana<br/>TPS and Kubernetes dashboards"]
+      Grafana["Grafana<br/>System and test dashboards"]
       KSM["kube-state-metrics"]
       NodeExporter["node-exporter DaemonSet"]
       Kubelet["kubelet / cAdvisor"]
@@ -214,7 +215,7 @@ SVG: [Local deployment](architecture/diagrams/local-deployment.svg).
 | `kube-prometheus-stack` Helm release | Prometheus Operator, Prometheus, Grafana, node-exporter, kube-state-metrics, and default Kubernetes dashboards |
 | `tps-worker-metrics` Service | Scrapes the worker's Prometheus endpoint on port 8000 |
 | Two `ServiceMonitor` resources | Scrape the API `/metrics` endpoint and worker metrics service every 30 seconds |
-| `tps-observability-dashboard` ConfigMap | Provisions TPS and Kind node/container performance panels in Grafana |
+| Grafana dashboard ConfigMaps | Provision separate system-health and TPS test-analytics dashboards |
 
 Both containers run as a non-root UID, drop Linux capabilities, disallow privilege
 escalation, use a read-only root filesystem, and declare CPU/memory requests and limits.
@@ -227,23 +228,31 @@ Prometheus and kube-state-metrics.
 The API exposes `/metrics` on its existing HTTP Service. It reports HTTP request counts
 and latency, submitted runs, and default Python process metrics. The worker exposes
 `/metrics` on port 8000 and reports started/completed runs, processing duration,
-simulated households/events, pending runs, Kubernetes API errors, and process metrics.
-Metric labels use route templates, finite scenario/verdict values, and no run IDs to
-avoid unbounded time-series cardinality. TPS counters describe activity since the API
-or worker process started and reset when that pod restarts; completed `TestSuiteRun`
+simulated households/events, modeled sensor/actuator inventory by device, pending runs,
+Kubernetes API errors, and process metrics. Metric labels use route templates and
+finite scenario/verdict/device values, with no run IDs or household IDs, to avoid
+unbounded time-series cardinality. TPS counters describe activity since the API or
+worker process started and reset when that pod restarts; completed `TestSuiteRun`
 resources remain the durable run history.
 
 Prometheus also scrapes node-exporter, kube-state-metrics, and kubelet/cAdvisor. The
-provisioned **TPS & Cluster Overview** dashboard combines TPS activity with Kind node
-CPU/memory, `tps-system` pod/container CPU/memory, and restarts. The chart supplies
-additional Kubernetes cluster, node, namespace, and pod dashboards.
+provisioned **TPS System Overview** dashboard shows Kind node CPU/memory, `tps-system`
+pod/container CPU/memory and restarts, TPS API request rate/latency, and worker
+Kubernetes API errors. The separate **TPS Test Analytics** dashboard shows completed
+test runs by scenario/verdict, submissions, virtual households, synthetic events,
+processing duration, pending runs, and completed-run sensor/actuator inventories by
+device. The chart supplies additional Kubernetes cluster, node, namespace, and pod
+dashboards.
 
-The dashboard is embedded in the existing GUI's **Monitoring** section. Full local
-views are `http://localhost:3000/d/tps-observability/tps-and-cluster-overview` (Grafana)
-and `http://localhost:9090/targets` (Prometheus scrape health). Grafana permits
-anonymous **Viewer** access only; the randomly generated admin password is stored in
-the `tps-grafana-admin` Secret. The port-forwards bind locally, and must not be changed
-to a public listener without adding authentication and access controls.
+The GUI has four tabs: **Test setup**, **Sensor catalog**, **Test runs**, and
+**Monitoring**. Monitoring lets users switch between the two embedded Grafana
+dashboards. Full local views are
+`http://localhost:3000/d/tps-system-overview/tps-system-overview`,
+`http://localhost:3000/d/tps-test-analytics/tps-test-analytics`, and
+`http://localhost:9090/targets` (Prometheus scrape health). Grafana permits anonymous
+**Viewer** access only; the randomly generated admin password is stored in the
+`tps-grafana-admin` Secret. The port-forwards bind locally, and must not be changed to
+a public listener without adding authentication and access controls.
 
 Useful PromQL expressions:
 

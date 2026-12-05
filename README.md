@@ -23,8 +23,8 @@ and the product categories shown in [Sensors.jpg](./Sensors.jpg).
   `kubectl port-forward` to the service on port 8080. The same launcher opens
   local-only Grafana and Prometheus forwards on ports 3000 and 9090.
 - Prometheus scrapes bounded-cardinality TPS API/worker metrics plus Kubernetes
-  node, container, and object-state metrics. Grafana provides a provisioned TPS and
-  cluster dashboard and the chart's Kubernetes dashboards.
+  node, container, and object-state metrics. Grafana provides separate system-health
+  and test-analytics dashboards plus the chart's Kubernetes dashboards.
 
 **This is a software-only prototype.** It does not connect to, control, or reproduce
 SimpliSafe devices, their radio protocols, firmware, or measured response times.
@@ -76,17 +76,18 @@ Keep the WSL launcher terminal open while using the GUIs. Press `Ctrl+C` to stop
 three local forwards. The application and monitoring Services remain `ClusterIP` and
 are not exposed outside the cluster.
 
-## Monitor TPS and cluster performance
+## Use the GUI and monitoring dashboards
 
-The existing GUI has a **Monitoring** section with the Grafana dashboard embedded.
-Open [the application](http://localhost:7000/) and select **Monitoring**. For the full
-Grafana view, use
-[localhost:3000/d/tps-observability/tps-and-cluster-overview](http://localhost:3000/d/tps-observability/tps-and-cluster-overview).
-The provisioned dashboard includes TPS run totals, simulated households/events,
-pending work, API rate, run p95 duration, Kind node CPU/memory, TPS pod CPU/memory,
-container restarts, and worker Kubernetes API errors. Grafana is read-only without
-login on this localhost-only port-forward; the chart's Kubernetes dashboards are also
-available from Grafana's dashboard list.
+The [application GUI](http://localhost:7000/) groups the workflow into four tabs:
+**Test setup**, **Sensor catalog**, **Test runs**, and **Monitoring**. The Monitoring
+tab embeds separate Grafana dashboards: [System
+Overview](http://localhost:3000/d/tps-system-overview/tps-system-overview) for Kind
+node and TPS service health, and [Test
+Analytics](http://localhost:3000/d/tps-test-analytics/tps-test-analytics) for run
+verdicts, virtual households, synthetic events, processing duration, and modeled
+sensor/actuator inventory. Grafana is read-only without login on this localhost-only
+port-forward; the chart's Kubernetes dashboards are also available from Grafana's
+dashboard list.
 
 Prometheus' expression browser is at [localhost:9090](http://localhost:9090/), and
 [/targets](http://localhost:9090/targets) shows scrape health. Useful PromQL queries:

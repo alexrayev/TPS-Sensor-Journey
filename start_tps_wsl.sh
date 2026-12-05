@@ -92,7 +92,8 @@ elif command -v xdg-open >/dev/null 2>&1; then
 fi
 
 echo "GUI: http://localhost:${LOCAL_PORT}"
-echo "Grafana: http://localhost:3000/d/tps-observability/tps-and-cluster-overview"
+echo "Grafana system dashboard: http://localhost:3000/d/tps-system-overview/tps-system-overview"
+echo "Grafana test dashboard: http://localhost:3000/d/tps-test-analytics/tps-test-analytics"
 echo "Prometheus: http://localhost:9090"
 echo "Port forwarding is active. Press Ctrl+C to stop all forwards."
 wait

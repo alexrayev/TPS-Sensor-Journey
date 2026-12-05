@@ -47,9 +47,13 @@
     button:hover { background: #0369a1; }
     button.secondary { background: #334155; }
     .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .nav-links { display: flex; flex-wrap: wrap; gap: 12px; margin: 18px 0; }
-    .nav-links a, .monitoring-links a { color: #7dd3fc; font-weight: 700; }
+    .tab-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; border-bottom: 1px solid #2b3a50; }
+    .tab-button { background: transparent; color: #a6b5c8; border-radius: 6px 6px 0 0; }
+    .tab-button[aria-selected="true"] { background: #075985; color: #fff; }
+    .tab-button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+    .monitoring-links a { color: #7dd3fc; font-weight: 700; }
     .monitoring-links { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 14px; }
+    .dashboard-tabs { margin-top: 12px; }
     .dashboard-frame { width: 100%; min-height: 900px; border: 1px solid #2b3a50; border-radius: 8px; background: #070d17; }
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; min-width: 800px; }
@@ -74,12 +78,15 @@
     <p class="muted">Product-informed sensor events, Base Station decisions, alarm outputs, cloud delivery, and optional monitoring dispatch.</p>
   </header>
 
-  <nav class="nav-links" aria-label="Main navigation">
-    <a href="#simulator-view">Sensor journeys</a>
-    <a href="#monitoring-view">Monitoring</a>
+  <nav class="tab-list" role="tablist" aria-label="TPS workspace">
+    <button class="tab-button main-tab" id="setup-tab-button" type="button" role="tab" aria-selected="true" aria-controls="setup-tab" data-tab-target="setup-tab">Test setup</button>
+    <button class="tab-button main-tab" id="sensors-tab-button" type="button" role="tab" aria-selected="false" aria-controls="sensors-tab" data-tab-target="sensors-tab" tabindex="-1">Sensor catalog</button>
+    <button class="tab-button main-tab" id="runs-tab-button" type="button" role="tab" aria-selected="false" aria-controls="runs-tab" data-tab-target="runs-tab" tabindex="-1">Test runs</button>
+    <button class="tab-button main-tab" id="monitoring-tab-button" type="button" role="tab" aria-selected="false" aria-controls="monitoring-tab" data-tab-target="monitoring-tab" tabindex="-1">Monitoring</button>
   </nav>
 
   <main id="simulator-view">
+  <section class="tab-panel" id="setup-tab" role="tabpanel" aria-labelledby="setup-tab-button">
   <div class="notice">
     <strong>Prototype boundary:</strong> This is a synthetic software model based on public product descriptions.
     It does not connect to, control, or reproduce SimpliSafe hardware, wireless protocols, firmware, or real response timings.
@@ -147,6 +154,8 @@
     </form>
   </section>
 
+  </section>
+  <section class="tab-panel" id="sensors-tab" role="tabpanel" aria-labelledby="sensors-tab-button" hidden>
   <section class="panel" style="margin-top:16px">
     <div class="toolbar">
       <div>
@@ -158,6 +167,8 @@
     <div id="sensor-catalog" class="grid sensor-grid"></div>
   </section>
 
+  </section>
+  <section class="tab-panel" id="runs-tab" role="tabpanel" aria-labelledby="runs-tab-button" hidden>
   <section class="panel" style="margin-top:16px">
     <h2>Recent TestSuiteRun resources</h2>
     <div class="table-wrap">
@@ -175,25 +186,33 @@
     <h2>Selected run trace</h2>
     <pre id="trace">Select a run to inspect its ordered synthetic events.</pre>
   </section>
+  </section>
   </main>
 
-  <section class="panel" id="monitoring-view" style="margin-top:16px">
-    <h2>Cluster performance and TPS monitoring</h2>
+  <section class="tab-panel panel" id="monitoring-tab" role="tabpanel" aria-labelledby="monitoring-tab-button" hidden style="margin-top:16px">
+    <h2>Monitoring dashboards</h2>
     <p class="muted">
-      Live Prometheus metrics for TPS runs, API/worker health, Kubernetes nodes, pods,
-      container CPU/memory, and restarts. Data refreshes every 30 seconds.
+      Choose between infrastructure/service health and simulated sensor-test analytics.
+      Prometheus data refreshes every 30 seconds.
     </p>
     <div class="monitoring-links">
-      <a href="http://localhost:3000/d/tps-observability/tps-and-cluster-overview?orgId=1&amp;kiosk=tv&amp;refresh=30s" target="_blank" rel="noopener noreferrer">Open full Grafana dashboard</a>
+      <a id="grafana-full-link" href="http://localhost:3000/d/tps-system-overview/tps-system-overview?orgId=1&amp;kiosk=tv&amp;refresh=30s" target="_blank" rel="noopener noreferrer">Open full Grafana dashboard</a>
       <a href="http://localhost:9090/targets" target="_blank" rel="noopener noreferrer">Prometheus scrape targets</a>
     </div>
-    <iframe
-      class="dashboard-frame"
-      title="TPS and Kubernetes cluster performance dashboard"
-      src="http://localhost:3000/d/tps-observability/tps-and-cluster-overview?orgId=1&amp;kiosk=tv&amp;refresh=30s"
-      loading="lazy"
-      referrerpolicy="no-referrer">
-    </iframe>
+    <div class="tab-list dashboard-tabs" role="tablist" aria-label="Grafana dashboards">
+      <button class="tab-button dashboard-tab" id="system-dashboard-tab" type="button" role="tab" aria-selected="true" aria-controls="dashboard-panel" data-dashboard="system">System</button>
+      <button class="tab-button dashboard-tab" id="testing-dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="dashboard-panel" tabindex="-1" data-dashboard="testing">Testing data</button>
+    </div>
+    <div id="dashboard-panel" role="tabpanel" aria-labelledby="system-dashboard-tab">
+      <iframe
+        id="dashboard-frame"
+        class="dashboard-frame"
+        title="TPS system monitoring dashboard"
+        src="http://localhost:3000/d/tps-system-overview/tps-system-overview?orgId=1&amp;kiosk=tv&amp;refresh=30s"
+        loading="lazy"
+        referrerpolicy="no-referrer">
+      </iframe>
+    </div>
     <p class="muted">
       Keep <code>start_tps_wsl.sh</code> running to maintain the local-only forwards:
       GUI 7000, Grafana 3000, and Prometheus 9090.
@@ -203,7 +222,72 @@
   <script>
     const formMessage = document.getElementById("form-message");
     const loadMessage = document.getElementById("load-message");
+    const dashboardFrame = document.querySelector(".dashboard-frame");
+    const dashboardLink = document.getElementById("grafana-full-link");
+    const dashboardUrls = {
+      system: "http://localhost:3000/d/tps-system-overview/tps-system-overview?orgId=1&kiosk=tv&refresh=30s",
+      testing: "http://localhost:3000/d/tps-test-analytics/tps-test-analytics?orgId=1&kiosk=tv&refresh=30s"
+    };
     let runs = [];
+
+    function activateTab(button, focus = false) {
+      const tabList = button.closest('[role="tablist"]');
+      const tabs = Array.from(tabList.querySelectorAll('[role="tab"]'));
+      for (const tab of tabs) {
+        const selected = tab === button;
+        tab.setAttribute("aria-selected", String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        if (tab.classList.contains("main-tab")) {
+          document.getElementById(tab.dataset.tabTarget).hidden = !selected;
+        }
+      }
+      if (focus) button.focus();
+    }
+
+    function selectDashboard(tab) {
+      const dashboardUrl = dashboardUrls[tab.dataset.dashboard];
+      dashboardFrame.src = dashboardUrl;
+      dashboardFrame.parentElement.setAttribute("aria-labelledby", tab.id);
+      dashboardFrame.title = tab.dataset.dashboard === "system"
+        ? "TPS system monitoring dashboard"
+        : "TPS testing data dashboard";
+      dashboardLink.href = dashboardUrl;
+    }
+
+    for (const tab of document.querySelectorAll(".main-tab")) {
+      tab.addEventListener("click", () => activateTab(tab));
+    }
+
+    for (const tabList of document.querySelectorAll('[role="tablist"]')) {
+      tabList.addEventListener("keydown", event => {
+        const tabs = Array.from(tabList.querySelectorAll('[role="tab"]'));
+        const selectedIndex = tabs.findIndex(tab => tab.getAttribute("aria-selected") === "true");
+        let nextIndex;
+        if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+          nextIndex = (selectedIndex + 1) % tabs.length;
+        } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+          nextIndex = (selectedIndex - 1 + tabs.length) % tabs.length;
+        } else if (event.key === "Home") {
+          nextIndex = 0;
+        } else if (event.key === "End") {
+          nextIndex = tabs.length - 1;
+        } else {
+          return;
+        }
+        event.preventDefault();
+        activateTab(tabs[nextIndex], true);
+        if (tabs[nextIndex].classList.contains("dashboard-tab")) {
+          selectDashboard(tabs[nextIndex]);
+        }
+      });
+    }
+
+    for (const tab of document.querySelectorAll(".dashboard-tab")) {
+      tab.addEventListener("click", () => {
+        activateTab(tab);
+        selectDashboard(tab);
+      });
+    }
 
     function element(tag, text, className) {
       const node = document.createElement(tag);

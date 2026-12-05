@@ -38,6 +38,7 @@ helm upgrade --install "$RELEASE" kube-prometheus-stack \
   --timeout 10m
 
 kubectl --context "$CONTEXT" apply -f k8s/observability.yaml
+kubectl --context "$CONTEXT" apply -f k8s/dashboards.yaml
 kubectl --context "$CONTEXT" rollout status \
   deployment/tps-observability-grafana \
   --namespace "$NAMESPACE" \
