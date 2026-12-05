@@ -94,6 +94,8 @@ fi
 echo "GUI: http://localhost:${LOCAL_PORT}"
 echo "Grafana system dashboard: http://localhost:3000/d/tps-system-overview/tps-system-overview"
 echo "Grafana test dashboard: http://localhost:3000/d/tps-test-analytics/tps-test-analytics"
+echo "Grafana Entry Sensor dashboard: http://localhost:3000/d/tps-sensor-entry/entry"
+echo "Grafana Temperature Sensor dashboard: http://localhost:3000/d/tps-sensor-temperature/temperature"
 echo "Prometheus: http://localhost:9090"
 echo "Port forwarding is active. Press Ctrl+C to stop all forwards."
 wait

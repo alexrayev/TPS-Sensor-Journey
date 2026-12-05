@@ -133,6 +133,7 @@ spec:
                     - glassbreak_tempered
                     - water_leak
                     - temperature_low
+                    - temperature_high
                     - panic_button
                     - smoke_alarm
                     - co_alarm
@@ -142,6 +143,11 @@ spec:
                   minimum: 1
                   maximum: 5000
                   default: 1
+                householdName:
+                  type: string
+                  minLength: 1
+                  maxLength: 60
+                  default: Demo Household
                 sensorCounts:
                   type: object
                   properties:
@@ -154,9 +160,27 @@ spec:
                     panic: {type: integer, minimum: 0, maximum: 1000}
                     smoke_co: {type: integer, minimum: 0, maximum: 1000}
                     extra_siren: {type: integer, minimum: 0, maximum: 1000}
+                sensorRooms:
+                  type: object
+                  additionalProperties:
+                    type: string
+                    maxLength: 60
+                sensorParameters:
+                  type: object
+                  additionalProperties:
+                    type: object
+                    x-kubernetes-preserve-unknown-fields: true
                 professionalMonitoring:
                   type: boolean
                   default: true
+                entryAlertMode:
+                  type: string
+                  enum: ["alarm", "secret_alert"]
+                  default: alarm
+                motionSensitivityMode:
+                  type: string
+                  enum: ["standard", "pet"]
+                  default: pet
                 panicAlarmStyle:
                   type: string
                   enum: ["audible", "silent"]
@@ -170,6 +194,11 @@ spec:
                   minimum: -20
                   maximum: 140
                   default: 41
+                temperatureUpperThresholdF:
+                  type: number
+                  minimum: -20
+                  maximum: 140
+                  default: 90
             status:
               type: object
               properties:
@@ -197,6 +226,8 @@ spec:
                   type: integer
                 households:
                   type: integer
+                secretAlertSent:
+                  type: boolean
                 alarmRaised:
                   type: boolean
                 sirenAudible:

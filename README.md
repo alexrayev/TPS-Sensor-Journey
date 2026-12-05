@@ -11,9 +11,15 @@ and the product categories shown in [Sensors.jpg](./Sensors.jpg).
   Smoke & Carbon Monoxide, and Extra Siren device roles.
 - Product-informed event behavior such as contact-open thresholds, motion/pet
   classification scenarios, glass-material limitations, environmental alerts, panic
-  alarm style, linked siren outputs, and optional monitoring dispatch.
+  alarm style, linked siren outputs, and optional monitoring dispatch. Configuration
+  displays manufacturer facts as read-only and provides sensor-specific virtual
+  settings and synthetic stimuli for every catalog item. Documented controls include
+  Entry Secret Alert, Motion Gen 2 Standard/Pet, the Temperature upper limit, and
+  Panic audible/silent output. Gen 1 and Extra Siren specifications are left unfilled
+  where a manufacturer source was not verified.
 - A `TestSuiteRun` CRD stores a scenario, household scale, virtual sensor inventory,
-  run phase, verdict, representative event trace, and aggregated fleet results.
+  selected household label, sensor configuration snapshot, run phase, verdict,
+  representative event trace, and aggregated fleet results.
 - A FastAPI control-plane deployment serves the GUI and API. A separate simulator
   worker deployment simulates each requested household (up to 5,000), then writes
   aggregate event/outcome counts and the first household's trace.
@@ -27,10 +33,13 @@ and the product categories shown in [Sensors.jpg](./Sensors.jpg).
   and test-analytics dashboards plus the chart's Kubernetes dashboards.
 
 **This is a software-only prototype.** It does not connect to, control, or reproduce
-SimpliSafe devices, their radio protocols, firmware, or measured response times.
-Synthetic event timing is an ordering aid, not a latency or HIL parity claim. Sensor
-facts and scope limitations are documented with sources in
-[docs/architecture.md](./docs/architecture.md).
+SimpliSafe devices, their radio protocols, firmware, or measured response times. Live
+Data generates standalone synthetic readings for a selected virtual household and
+sensor/device; it does not query test runs or physical devices. Ten-second sample
+updates are a demonstration interval, not manufacturer reporting cadence. Test runs
+retain their separate deterministic representative trace. Synthetic timing is not a
+latency or HIL parity claim. Sensor facts and scope limitations are documented with
+sources in [docs/architecture.md](./docs/architecture.md).
 
 ## Architecture deliverables
 
@@ -40,7 +49,8 @@ facts and scope limitations are documented with sources in
   [local deployment](./docs/architecture/diagrams/local-deployment.svg),
   [sensor event flow](./docs/architecture/diagrams/sensor-event-flow.svg),
   [run lifecycle](./docs/architecture/diagrams/run-lifecycle.svg), and
-  [data contracts](./docs/architecture/diagrams/data-contracts.svg)
+  [data contracts](./docs/architecture/diagrams/data-contracts.svg) and
+  [standalone live sensor telemetry](./docs/architecture/diagrams/live-sensor-telemetry.svg)
 
 ## Build and deploy
 
@@ -78,16 +88,35 @@ are not exposed outside the cluster.
 
 ## Use the GUI and monitoring dashboards
 
-The [application GUI](http://localhost:7000/) groups the workflow into four tabs:
-**Test setup**, **Sensor catalog**, **Test runs**, and **Monitoring**. The Monitoring
-tab embeds separate Grafana dashboards: [System
+The [application GUI](http://localhost:7000/) groups the workflow into five tabs:
+**Test setup**, **Configuration**, **Sensor catalog**, **Test runs**, and **Monitoring**.
+Configuration is saved in the current browser and snapshotted into new test runs. It
+shows verified manufacturer parameters separately from editable virtual-sensor
+settings and synthetic stimuli; controls never configure physical hardware. Monitoring
+has **System**, **Testing data**, and **Live data monitor** sub-tabs. Live Data selects
+a virtual household, installed sensor type, and specific device from the browser's
+virtual inventory; its dedicated API simulates readings independently of
+TestSuiteRun resources. Grafana has a separate sensor dashboard for each catalog item,
+with a fixed sensor filter; only the Temperature Sensor dashboard includes a
+temperature panel. Dashboard state and device-count panels select the API instance
+with the most recent request for that sensor type, avoiding stale mixed states across
+replicas. Household and device identifiers are not Prometheus labels, keeping metric
+cardinality bounded. The Monitoring tab embeds separate Grafana dashboards: [System
 Overview](http://localhost:3000/d/tps-system-overview/tps-system-overview) for Kind
 node and TPS service health, and [Test
 Analytics](http://localhost:3000/d/tps-test-analytics/tps-test-analytics) for run
 verdicts, virtual households, synthetic events, processing duration, and modeled
-sensor/actuator inventory. Grafana is read-only without login on this localhost-only
-port-forward; the chart's Kubernetes dashboards are also available from Grafana's
-dashboard list.
+sensor/actuator inventory. Sensor dashboards include [Entry](http://localhost:3000/d/tps-sensor-entry/entry),
+[Motion Gen 1](http://localhost:3000/d/tps-sensor-motion-gen1/motion-gen1),
+[Motion Gen 2](http://localhost:3000/d/tps-sensor-motion-gen2/motion-gen2),
+[Glassbreak](http://localhost:3000/d/tps-sensor-glassbreak/glassbreak),
+[Temperature](http://localhost:3000/d/tps-sensor-temperature/temperature),
+[Water](http://localhost:3000/d/tps-sensor-water/water),
+[Panic](http://localhost:3000/d/tps-sensor-panic/panic),
+[Smoke/CO](http://localhost:3000/d/tps-sensor-smoke-co/smoke-co), and
+[Extra Siren](http://localhost:3000/d/tps-sensor-extra-siren/extra-siren). Grafana is read-only without login on this
+localhost-only port-forward; the chart's Kubernetes dashboards are also available
+from Grafana's dashboard list.
 
 Prometheus' expression browser is at [localhost:9090](http://localhost:9090/), and
 [/targets](http://localhost:9090/targets) shows scrape health. Useful PromQL queries:
@@ -98,6 +127,23 @@ Prometheus' expression browser is at [localhost:9090](http://localhost:9090/), a
 sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="tps-system",container!="",image!=""}[5m]))
 sum by (pod) (container_memory_working_set_bytes{namespace="tps-system",container!="",image!=""})
 sum(tps_simulated_events_total)
+max by (sensor, state) (
+  tps_live_sensor_state{sensor="entry"}
+  and on(sensor, instance) (
+    tps_live_sensor_last_request_timestamp_seconds{sensor="entry"}
+    == on(sensor) group_left
+    max by (sensor) (tps_live_sensor_last_request_timestamp_seconds{sensor="entry"})
+  )
+)
+max by (sensor) (
+  tps_live_sensor_temperature_fahrenheit{sensor="temperature"}
+  and on(sensor, instance) (
+    tps_live_sensor_last_request_timestamp_seconds{sensor="temperature"}
+    == on(sensor) group_left
+    max by (sensor) (tps_live_sensor_last_request_timestamp_seconds{sensor="temperature"})
+  )
+)
+rate(tps_live_telemetry_readings_total[5m])
 ```
 
 The node and container panels describe the Kind cluster's Linux nodes/containers, not
@@ -120,23 +166,36 @@ curl http://localhost:7000/metrics
 
 ## Try a sensor journey
 
-The GUI lets you choose a scenario, household scale, sensor inventory, optional
-professional-monitoring branch, panic alarm style, temperature threshold, and network
-fault profile. Scenarios include:
+The GUI lets you choose a scenario, household scale, configured virtual sensor
+inventory, optional professional-monitoring branch, sensor-specific settings, and
+network fault profile. Scenarios include:
 
 - Entry alarm and LTE-backup journey
 - Motion event and Gen 2 pet-mode check
 - Standard and unsupported glass-material checks
-- Water contact and low-temperature threshold
+- Water contact and low/high temperature thresholds
 - Audible/silent panic, smoke, and CO alarms
 - Nuisance cooking-smoke classification
+
+Configuration covers Entry alarm/Secret Alert behavior, Motion Gen 2 Standard/Pet
+sensitivity and range/pet inputs, glass material and range, the Temperature baseline
+and upper limit, Water contact, Panic press/output, Smoke/CO hazard type, and Extra
+Siren activation. Gen 1 motion has a stimulus control but no unverified Gen 2 hardware
+facts. Temperature uses the published 41 F lower threshold. The 90 F initial
+upper-limit value is an illustrative virtual setting because the manufacturer does
+not publish a default. Simulation inputs use documented facts as boundaries where
+available, but are not changes to physical hardware. Configuration edits are stored
+in browser local storage and copied into each submitted run; they do not create or
+alter physical devices.
 
 The worker records the expected device event, Base Station decision, siren outputs,
 cloud delivery, optional monitoring dispatch, mobile notification, and completion in
 each virtual household's modeled journey. The CRD status contains event and outcome
 totals for the fleet while retaining only the first household's ordered trace, keeping
-status documents bounded. A total communications outage becomes a drift failure;
-Wi-Fi loss with a modeled LTE backup records the failover path.
+status documents bounded. Live Data is a separate synthetic sensor stream and does not
+reuse that representative trace. A total
+communications outage becomes a drift failure; Wi-Fi loss with a modeled LTE backup
+records the failover path.
 
 ## Inspect resources and run tests
 

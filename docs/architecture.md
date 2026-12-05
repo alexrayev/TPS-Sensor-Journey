@@ -28,12 +28,20 @@ observations and expected outcomes. It remains a **behavioral digital-twin sketc
   configured per-household inventory. Status stores fleet-wide aggregate counts and one
   representative trace to keep the CRD small; it does not create a pod, physical sensor,
   or randomized household per entry.
+- Live Data is an independent synthetic stream that models a selected virtual household,
+  installed sensor type, device index, room, documented settings, and sensor-specific
+  simulation stimuli. It does not read
+  `TestSuiteRun` resources or collect physical-device telemetry. Samples update every
+  10 seconds for demonstration; this is not the manufacturer's reporting cadence.
+- Live Data uses deterministic, time-bucketed example states to keep readings stable
+  between refreshes. It is not a physical environment model, measured sensor output,
+  or a claim about real event frequency.
 - Product timings are not published or claimed. `elapsedMs` values only preserve
   synthetic event ordering.
 - The local observability stack scrapes TPS API/worker metrics, Kind node and
   kubelet/cAdvisor metrics, and Kubernetes object-state metrics. Separate Grafana
-  dashboards present system health and simulated test data; synthetic timings are not
-  device or service SLO evidence.
+  dashboards present system health, simulated test data, and standalone live sensor metrics;
+  synthetic timings are not device or service SLO evidence.
 
 ## 2. Sensor evidence and modeled behavior
 
@@ -44,17 +52,17 @@ architecture.
 
 | Model | Publicly described behavior used by the prototype | Simulation boundary |
 |---|---|---|
-| Entry Sensor | A door/window magnet separation greater than 1.5 inches indicates open; the Base Station can chime or identify an activated sensor. CR-2032 3 V battery; up to 5 years depending on use. | Emits an `entry.contact_opened` event with an illustrative 1.6-inch separation. |
-| Motion Gen 1 | Listed in the supplied sensor image. | A legacy motion-event profile only; no Gen 1 range, battery chemistry, or classification behavior is inferred. |
-| Motion Gen 2 | Product page lists up to 35 ft range, 90-degree field of view, pet classification up to 60 lb, Standard/Pet sensitivity modes, and up to 4-year battery life depending on use. | Models person detection and a pet-mode check at 45 lb; it does not simulate optics or PIR processing. |
-| Glassbreak | Product page describes detection of standard glass from up to 20 ft and says tempered, laminated, and shatterproof glass are not detected. CR123A 3 V battery; up to 3 years depending on use. | Models standard glass at 10 ft as detected and tempered glass at 10 ft as an expected negative. |
-| Temperature | Product page describes a 41 F low-temperature alarm threshold, a configurable upper limit, hourly readings, and CR-2032 3 V battery life up to 5 years depending on use. | Models a low-threshold crossing. The reading is synthetic and is not a sensor calibration. |
-| Water | Product page describes an alarm on water contact, indoor use, and CR-2032 3 V battery life up to 5 years depending on use. | Models a binary water-contact event; no leak rate or probe physics. |
-| Panic Button | Product page describes configurable audible or silent alarms, CR-2032 battery life of 5-10 years, and emergency response dependent on a professional-monitoring plan. | Models the alarm branch and enables or omits simulated monitoring dispatch based on the run setting. |
-| Smoke & CO | Current product page describes smoke and CO hazards, nuisance-cooking differentiation, an internal 85 dB siren, and linked Base Station/other siren behavior. | Models smoke, CO, and nuisance-cooking event categories. No smoke/CO concentration thresholds or detector algorithm are asserted. |
-| Extra Siren | Listed in the supplied sensor image. | Optional alarm actuator only. No sound-pressure level or actuation timing is assumed. |
+| Entry Sensor | A door/window magnet separation greater than 1.5 inches indicates open; Secret Alerts are supported. CR-2032 Lithium 3 V; up to 5 years depending on use; 1.25 x 1.5 x 0.62 in; indoor use. | Configuration supports Alarm or Secret Alert and an automatic/open/closed synthetic contact stimulus. The 1.5 in trigger is a published reference, not a measured live gap. |
+| Motion Gen 1 | Listed in the supplied sensor image. No Gen 1-specific product specification was verified. | A synthetic motion stimulus only. Gen 2 range, battery chemistry, and classification details are not attributed to Gen 1. |
+| Motion Gen 2 | Up to 35 ft range, 90-degree field of view, pet classification up to 60 lb, Standard/Pet sensitivity, recommended 6 ft mounting height, and up to 4-year battery life depending on use. Battery chemistry is not listed on the reviewed page. | Configuration exposes Standard/Pet mode, a motion stimulus, distance, and pet weight; the model applies the published range/classification limits. It does not simulate optics or PIR processing. |
+| Glassbreak | Standard-glass detection up to 20 ft; tempered, laminated, and shatterproof glass are not detected. CR123A Lithium 3 V; up to 3 years depending on use; 2.5 x 2.5 x 1.25 in. | Configuration selects glass type, distance, and an automatic/none/break stimulus. The model applies the published glass-material and range limits; it does not measure sound pressure. |
+| Temperature | Alarm below 41 F; user-configurable upper limit with no manufacturer default published; hourly readings; CR-2032 Lithium 3 V; up to 5 years depending on use; 1.5 x 2.25 x 0.62 in. | Configuration exposes an illustrative ambient baseline and upper limit. Live Data generates a synthetic curve and checks it against the published 41 F lower threshold and selected upper limit; 90 F is not a manufacturer default. |
+| Water | Alarm on water contact; indoor use; water-resistant housing; CR-2032 Lithium 3 V; up to 5 years depending on use; 2 x 1 x 2 in. | Configuration selects automatic/dry/wet synthetic contact; no leak rate or probe physics is simulated. |
+| Panic Button | Audible or silent alarm; Lithium 2032 3 V; published battery life 5-10 years; 1.5 x 2.25 x 0.62 in. Emergency response requires professional monitoring. | Configuration selects alarm output and automatic/released/pressed stimulus. The journey's monitoring branch does not initiate real dispatch. |
+| Smoke & CO | Smoke and carbon monoxide detection; nuisance-cooking discrimination; internal 85 dB siren; automatic daily system check-ins; UL 217/2034. No numeric smoke/CO limits were found. | Configuration selects normal, smoke, CO, or cooking-smoke synthetic states. No concentration thresholds, detector algorithm, or siren measurement is asserted. |
+| Extra Siren | Listed in the supplied sensor image. No verified product specification was available. | Optional actuator with automatic/idle/active synthetic input. No sound-pressure level, battery detail, or actuation timing is invented. |
 
-Product-specific information was checked on 2026-12-04. Product descriptions and
+Product-specific information was checked on 2026-12-05. Product descriptions and
 availability can change; consult current manufacturer documentation before using these
 facts for real device testing.
 
@@ -112,7 +120,7 @@ flowchart LR
     Metrics["Metrics · SLOs · cost"]
     Evidence["HIL logs · protocol and network evidence"]
     Prometheus["Prometheus<br/>scrape · rules · time-series store"]
-    Grafana["Grafana<br/>System health · test analytics"]
+    Grafana["Grafana<br/>System · test · sensor dashboards"]
     Store["Operational trace and evidence stores"]
     Triage["Failure classification and triage"]
     Verdict["Run verdict and drift report"]
@@ -178,7 +186,7 @@ flowchart LR
     end
     subgraph Monitoring["Namespace: monitoring"]
       Prometheus["Prometheus<br/>7-day ephemeral TSDB"]
-      Grafana["Grafana<br/>System and test dashboards"]
+      Grafana["Grafana<br/>System, test, and sensor dashboards"]
       KSM["kube-state-metrics"]
       NodeExporter["node-exporter DaemonSet"]
       Kubelet["kubelet / cAdvisor"]
@@ -215,7 +223,7 @@ SVG: [Local deployment](architecture/diagrams/local-deployment.svg).
 | `kube-prometheus-stack` Helm release | Prometheus Operator, Prometheus, Grafana, node-exporter, kube-state-metrics, and default Kubernetes dashboards |
 | `tps-worker-metrics` Service | Scrapes the worker's Prometheus endpoint on port 8000 |
 | Two `ServiceMonitor` resources | Scrape the API `/metrics` endpoint and worker metrics service every 30 seconds |
-| Grafana dashboard ConfigMaps | Provision separate system-health and TPS test-analytics dashboards |
+| Grafana dashboard ConfigMaps | Provision system-health, TPS test-analytics, and nine fixed-type sensor dashboards |
 
 Both containers run as a non-root UID, drop Linux capabilities, disallow privilege
 escalation, use a read-only root filesystem, and declare CPU/memory requests and limits.
@@ -228,12 +236,17 @@ Prometheus and kube-state-metrics.
 The API exposes `/metrics` on its existing HTTP Service. It reports HTTP request counts
 and latency, submitted runs, and default Python process metrics. The worker exposes
 `/metrics` on port 8000 and reports started/completed runs, processing duration,
-simulated households/events, modeled sensor/actuator inventory by device, pending runs,
-Kubernetes API errors, and process metrics. Metric labels use route templates and
-finite scenario/verdict/device values, with no run IDs or household IDs, to avoid
-unbounded time-series cardinality. TPS counters describe activity since the API or
-worker process started and reset when that pod restarts; completed `TestSuiteRun`
-resources remain the durable run history.
+simulated households/events, modeled sensor/actuator inventory by device, emitted
+sensor/actuator events by type, pending runs, Kubernetes API errors, and process
+metrics. The API also reports standalone live-reading request counts, latest modeled
+sensor state, the latest temperature sample, selected-household device count, sample
+timestamp, and the time of the latest request per sensor type. The dashboards use that
+timestamp to select the API instance that processed the latest request, preventing
+stale states from different API replicas from being presented together. Metric labels
+use route templates and finite scenario/verdict/device/event/sensor/state values, with
+no run IDs, household IDs, or device IDs, to avoid unbounded time-series cardinality.
+TPS counters describe activity since the API or worker process started and reset when
+that pod restarts; completed `TestSuiteRun` resources remain the durable run history.
 
 Prometheus also scrapes node-exporter, kube-state-metrics, and kubelet/cAdvisor. The
 provisioned **TPS System Overview** dashboard shows Kind node CPU/memory, `tps-system`
@@ -241,15 +254,40 @@ pod/container CPU/memory and restarts, TPS API request rate/latency, and worker
 Kubernetes API errors. The separate **TPS Test Analytics** dashboard shows completed
 test runs by scenario/verdict, submissions, virtual households, synthetic events,
 processing duration, pending runs, and completed-run sensor/actuator inventories by
-device. The chart supplies additional Kubernetes cluster, node, namespace, and pod
-dashboards.
+device. Nine **TPS Sensor Live** dashboards, one for each sensor/device type, read
+state, request rate, and installed device count from standalone telemetry; only the
+Temperature Sensor dashboard includes a temperature panel. These dashboards use fixed
+sensor filters and are not sourced from `TestSuiteRun` counters. Household and device
+labels are omitted, so state and device-count gauges represent the latest request for
+that sensor type across virtual households, not a household/device-specific series.
+The chart supplies additional Kubernetes cluster, node, namespace, and pod dashboards.
 
-The GUI has four tabs: **Test setup**, **Sensor catalog**, **Test runs**, and
-**Monitoring**. Monitoring lets users switch between the two embedded Grafana
-dashboards. Full local views are
+The GUI has five tabs: **Test setup**, **Configuration**, **Sensor catalog**,
+**Test runs**, and **Monitoring**. Configuration is saved in browser local storage and
+copied into each new run; it does not persist independently as a Kubernetes resource.
+It displays read-only manufacturer hardware parameters and sensor-specific controls
+for virtual stimuli. These controls configure the software model only; they never
+change physical devices. Documented user settings include Entry Alarm/Secret Alert,
+Motion Gen 2 Standard/Pet sensitivity, Temperature upper limit, and Panic
+audible/silent output. The 41 F lower threshold is published and not presented as an
+adjustable hardware setting. The initial 90 F upper limit is an illustrative virtual
+setting because no manufacturer default is published. Monitoring has **System**,
+**Testing data**, and **Live data monitor** sub-tabs. Live Data selects a virtual
+household, installed sensor type, and specific device from the browser's virtual
+inventory; no TestSuiteRun is needed. It posts the selected details, documented
+settings, and sensor-specific synthetic parameters to `POST /api/live/reading`, which
+validates household/device indices and parameter values before producing an
+independent sample. The UI polls every five seconds, but sample values are held in
+10-second buckets; neither interval claims manufacturer reporting behavior. The API
+does not query Kubernetes or TestSuiteRun resources for live readings. Transient
+request failures preserve the last rendered reading, and polling updates existing
+reading fields without clearing the visible panel. Full local views are
 `http://localhost:3000/d/tps-system-overview/tps-system-overview`,
-`http://localhost:3000/d/tps-test-analytics/tps-test-analytics`, and
-`http://localhost:9090/targets` (Prometheus scrape health). Grafana permits anonymous
+`http://localhost:3000/d/tps-test-analytics/tps-test-analytics`,
+and `http://localhost:9090/targets` (Prometheus scrape health). The sensor dashboard
+URLs use their fixed sensor UIDs, for example
+`http://localhost:3000/d/tps-sensor-entry/entry` and
+`http://localhost:3000/d/tps-sensor-temperature/temperature`. Grafana permits anonymous
 **Viewer** access only; the randomly generated admin password is stored in the
 `tps-grafana-admin` Secret. The port-forwards bind locally, and must not be changed to
 a public listener without adding authentication and access controls.
@@ -262,6 +300,23 @@ Useful PromQL expressions:
 sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="tps-system",container!="",image!=""}[5m]))
 sum by (pod) (container_memory_working_set_bytes{namespace="tps-system",container!="",image!=""})
 sum(tps_simulated_events_total)
+max by (sensor, state) (
+  tps_live_sensor_state{sensor="entry"}
+  and on(sensor, instance) (
+    tps_live_sensor_last_request_timestamp_seconds{sensor="entry"}
+    == on(sensor) group_left
+    max by (sensor) (tps_live_sensor_last_request_timestamp_seconds{sensor="entry"})
+  )
+)
+max by (sensor) (
+  tps_live_sensor_temperature_fahrenheit{sensor="temperature"}
+  and on(sensor, instance) (
+    tps_live_sensor_last_request_timestamp_seconds{sensor="temperature"}
+    == on(sensor) group_left
+    max by (sensor) (tps_live_sensor_last_request_timestamp_seconds{sensor="temperature"})
+  )
+)
+rate(tps_live_telemetry_readings_total[5m])
 ```
 
 These node measurements describe the Kind node containers and their Kubernetes
@@ -289,7 +344,7 @@ sequenceDiagram
   participant Worker as Sensor simulator worker
   participant Model as Sensor/event model
 
-  User->>UI: Select scenario, inventory, monitoring, and network profile
+  User->>UI: Select scenario, virtual sensor settings, inventory, and network profile
   UI->>API: POST /api/runs
   API->>Kube: Validate request and create CRD
   Kube-->>API: Run resource created
@@ -312,6 +367,41 @@ sequenceDiagram
 ```
 
 SVG: [Run lifecycle](architecture/diagrams/run-lifecycle.svg).
+
+### Standalone live sensor readings
+
+Live Data is deliberately separate from this run lifecycle. The browser sends the
+selected virtual household/device, documented settings, and sensor-specific simulation
+inputs to `POST /api/live/reading`. The API returns one time-bucketed synthetic sensor
+sample and updates bounded-cardinality live metrics. It neither looks up a
+TestSuiteRun nor reuses the persisted first-household trace. The browser retains the
+last visible sample while polling and patches field values in place; it does not clear
+and rebuild the reading panel on each request.
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant UI as Browser Live Data
+  participant API as FastAPI API
+  participant Model as Live sensor model
+  participant Prom as Prometheus metrics
+
+  User->>UI: Select virtual household, sensor type/device, and virtual profile inputs
+  loop Poll while Live Data is visible
+    UI->>API: POST /api/live/reading with selection, settings, and sensor parameters
+    API->>API: Validate inventory, sensor type, and sensor-specific parameter schema
+    API->>Model: Generate sample using published behavior boundaries and virtual inputs
+    Model-->>API: Sensor state, reading, and read-only hardware profile
+    API->>Prom: Update sensor state, optional temperature value, and latest-request timestamp
+    API-->>UI: Synthetic live reading
+    UI->>UI: Patch existing values and preserve prior sample on errors
+  end
+```
+
+The sample interval is a demonstration mechanism, not the physical device's published
+reporting cadence. State cycles are deterministic and illustrative; no sensor is
+connected, and no physical temperature, occupancy, water, smoke, CO, or acoustic
+measurement is made.
 
 ### Modeled event paths
 
@@ -368,7 +458,8 @@ conditions that this demo simplifies.
 | `glassbreak_standard` | Glassbreak | Detection example for standard glass at 10 ft, inside published 20-ft maximum |
 | `glassbreak_tempered` | Glassbreak | Expected negative for tempered glass |
 | `water_leak` | Water Sensor | Water-contact hazard event |
-| `temperature_low` | Temperature Sensor | Synthetic reading below configurable low threshold, default 41 F |
+| `temperature_low` | Temperature Sensor | Synthetic test reading below the published 41 F threshold (direct API requests can override it for test scenarios) |
+| `temperature_high` | Temperature Sensor | Synthetic reading above the configured upper threshold |
 | `panic_button` | Panic Button | Audible or silent panic event; optional monitoring branch |
 | `smoke_alarm` / `co_alarm` | Smoke & CO detector | Distinct modeled life-safety event and audible outputs |
 | `cooking_nuisance` | Smoke & CO detector | Nuisance-cooking classification with no alarm in the illustrative model |
@@ -382,25 +473,33 @@ remote delivery unavailable and the run `DRIFT_DETECTED`.
 
 `TestSuiteRun.spec` is validated by the CRD and request model. `status.trace` stores a
 `tps.sensor-journey.v1` synthetic timeline for the first household. `status.fleetSummary`
-stores bounded aggregate counts across all requested households. These contracts are
-not the complete canonical TPS schema set in the architecture PDF.
+stores bounded aggregate counts across all requested households. The status includes
+explicit outcome flags such as `secretAlertSent`; the CRD schema must preserve these
+worker-written fields. These contracts are not the complete canonical TPS schema set
+in the architecture PDF.
 
 ```mermaid
 flowchart LR
-  Request["GUI / API request<br/>scenario · sensorCounts · households · policies"]
-  CRD["TestSuiteRun.spec<br/>validated by API and CRD"]
+  Request["GUI / API request<br/>scenario · virtual settings · sensorParameters · rooms · sensorCounts · households"]
+  CRD["TestSuiteRun.spec<br/>configuration snapshot · validated by API and CRD"]
   Worker["Scenario model<br/>sensor-specific expected behavior"]
   Events["status.trace.events[]<br/>first household · sequence · source · device · data"]
   Fleet["status.fleetSummary<br/>households · outcomes · sensor/device totals · event type counts"]
-  Result["TestSuiteRun.status<br/>phase · verdict · delivery outcomes · summary"]
+  Result["TestSuiteRun.status<br/>phase · verdict · delivery outcomes · secretAlertSent"]
   TargetA["Target Schema A<br/>tps.run.manifest.v2"]
   TargetB["Target Schema B<br/>tps.drift.calibration.v1"]
   TargetC["Target Schema C<br/>tps.event.envelope.v1"]
   TargetD["Target Schema D<br/>tps.verdict.telemetry.v1"]
+  LiveRequest["POST /api/live/reading<br/>household · sensor/device · settings · sensorParameters"]
+  LiveModel["FastAPI live simulator<br/>synthetic 10-second sample"]
+  LiveResponse["Live Data panel<br/>state · reading · hardware profile"]
+  LiveMetrics["Prometheus live metrics<br/>bounded sensor/state labels"]
 
   Request --> CRD --> Worker
   Worker --> Events --> Result
   Worker --> Fleet --> Result
+  LiveRequest --> LiveModel --> LiveResponse
+  LiveModel --> LiveMetrics
   CRD -. "future mapping" .-> TargetA
   Events -. "partial event evidence" .-> TargetC
   Events -. "future calibration source" .-> TargetB
@@ -422,7 +521,7 @@ reuses the Kind cluster, builds and loads the image, applies `k8s/all.yaml`, res
 both deployments to pick up the refreshed local image, waits for the API and worker,
 removes the obsolete `tps-sa` ClusterRoleBinding/ClusterRole from the previous
 prototype, then applies `k8s/samples.yaml`. `setup_observability.sh` installs chart version 94.5.0 and applies the TPS ServiceMonitors
-and dashboard. `start_tps_wsl.sh` runs setup and holds local-only port-forwards:
+and system, test, and sensor dashboards. `start_tps_wsl.sh` runs setup and holds local-only port-forwards:
 `localhost:7000 → tps-svc:8080`, `localhost:3000 → Grafana:80`, and
 `localhost:9090 → Prometheus:9090`.
 
@@ -440,6 +539,9 @@ kubectl --context kind-simplisafe-tps get servicemonitors -n tps-system
 kubectl --context kind-simplisafe-tps logs -n tps-system deployment/tps-simulator
 curl http://localhost:7000/api/sensors
 curl http://localhost:7000/api/runs
+curl -X POST http://localhost:7000/api/live/reading \
+  -H 'Content-Type: application/json' \
+  -d '{"householdName":"Demo Household","householdCount":1,"householdIndex":1,"sensorId":"entry","deviceCount":2,"deviceIndex":1,"sensorRoom":"Front door"}'
 curl http://localhost:7000/metrics
 curl http://localhost:9090/api/v1/targets
 python3 -m unittest discover -s simplisafe-tps-demo/tests -v

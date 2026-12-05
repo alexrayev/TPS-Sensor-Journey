@@ -51,6 +51,17 @@
     .tab-button { background: transparent; color: #a6b5c8; border-radius: 6px 6px 0 0; }
     .tab-button[aria-selected="true"] { background: #075985; color: #fff; }
     .tab-button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+    .config-layout { display: grid; grid-template-columns: minmax(210px, 0.8fr) minmax(320px, 2fr); gap: 14px; }
+    .sensor-picker { display: grid; gap: 8px; }
+    .sensor-picker button { text-align: left; }
+    .sensor-picker button[aria-pressed="true"] { background: #075985; }
+    .setting-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 14px 0; }
+    .reading-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 18px; margin: 12px 0; }
+    .reading-row { display: grid; grid-template-columns: minmax(110px, 0.8fr) minmax(100px, 1.2fr); gap: 10px; padding: 8px 0; border-bottom: 1px solid #2b3a50; }
+    .reading-row[hidden] { display: none; }
+    .reading-row dt { color: #a6b5c8; }
+    .reading-row dd { margin: 0; overflow-wrap: anywhere; }
+    .reading-state { color: #7dd3fc; font-size: 24px; font-weight: 750; margin: 8px 0; }
     .monitoring-links a { color: #7dd3fc; font-weight: 700; }
     .monitoring-links { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 14px; }
     .dashboard-tabs { margin-top: 12px; }
@@ -69,17 +80,19 @@
     @media (max-width: 600px) {
       body { padding: 18px 12px 40px; }
       .toolbar { align-items: flex-start; flex-direction: column; }
+      .config-layout { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
   <header>
     <h1>TPS Sensor Journey Simulator</h1>
-    <p class="muted">Product-informed sensor events, Base Station decisions, alarm outputs, cloud delivery, and optional monitoring dispatch.</p>
+    <p class="muted">Product-informed sensor events, Base Station decisions, alarm outputs, and independent synthetic live sensor readings.</p>
   </header>
 
   <nav class="tab-list" role="tablist" aria-label="TPS workspace">
     <button class="tab-button main-tab" id="setup-tab-button" type="button" role="tab" aria-selected="true" aria-controls="setup-tab" data-tab-target="setup-tab">Test setup</button>
+    <button class="tab-button main-tab" id="configuration-tab-button" type="button" role="tab" aria-selected="false" aria-controls="configuration-tab" data-tab-target="configuration-tab" tabindex="-1">Configuration</button>
     <button class="tab-button main-tab" id="sensors-tab-button" type="button" role="tab" aria-selected="false" aria-controls="sensors-tab" data-tab-target="sensors-tab" tabindex="-1">Sensor catalog</button>
     <button class="tab-button main-tab" id="runs-tab-button" type="button" role="tab" aria-selected="false" aria-controls="runs-tab" data-tab-target="runs-tab" tabindex="-1">Test runs</button>
     <button class="tab-button main-tab" id="monitoring-tab-button" type="button" role="tab" aria-selected="false" aria-controls="monitoring-tab" data-tab-target="monitoring-tab" tabindex="-1">Monitoring</button>
@@ -129,31 +142,48 @@
             <option value="cellular_outage">Wi-Fi and cellular unavailable</option>
           </select>
         </div>
-        <div>
-          <label for="panic-style">Panic button alarm output</label>
-          <select id="panic-style" name="panicAlarmStyle">
-            <option value="audible">Audible</option>
-            <option value="silent">Silent</option>
-          </select>
-        </div>
-        <div>
-          <label for="temperature-threshold">Low temperature threshold (F)</label>
-          <input id="temperature-threshold" name="temperatureThresholdF" type="number" min="-20" max="140" value="41">
-        </div>
         <div class="check-row">
           <input id="monitoring" name="professionalMonitoring" type="checkbox" checked>
           <label for="monitoring">Model professional monitoring enabled</label>
         </div>
       </div>
 
-      <h3>Installed sensor inventory</h3>
-      <p class="muted">Counts represent a modeled household inventory. Runs record one representative household trace.</p>
-      <div class="inventory" id="sensor-inventory"></div>
+      <p class="muted">Sensor inventory and product-documented virtual settings are managed in the Configuration tab.</p>
       <button id="submit-run" type="submit">Create and simulate run</button>
       <p id="form-message" class="message" role="status"></p>
     </form>
   </section>
 
+  </section>
+  <section class="tab-panel" id="configuration-tab" role="tabpanel" aria-labelledby="configuration-tab-button" hidden>
+    <section class="panel" style="margin-top:16px">
+      <h2>Virtual household and sensor configuration</h2>
+      <p class="muted">
+        Manufacturer facts are read-only references. Sensor-specific controls below configure synthetic
+        stimuli and documented user settings in this virtual model; they never change a physical device.
+      </p>
+      <div class="form-grid">
+        <div>
+          <label for="household-name">Virtual household name</label>
+          <input id="household-name" maxlength="60" value="Demo Household">
+        </div>
+        <div>
+          <label for="virtual-household-count">Virtual households available to Live Data</label>
+          <input id="virtual-household-count" type="number" min="1" max="5000" value="1">
+        </div>
+      </div>
+      <div class="config-layout">
+        <div>
+          <h3>Selectable sensors and devices</h3>
+          <div id="sensor-picker" class="sensor-picker" role="group" aria-label="Select a sensor to configure"></div>
+        </div>
+        <section class="panel">
+          <h3 id="configured-sensor-title">Select a sensor</h3>
+          <div id="sensor-config-fields"></div>
+          <p id="config-message" class="message" role="status"></p>
+        </section>
+      </div>
+    </section>
   </section>
   <section class="tab-panel" id="sensors-tab" role="tabpanel" aria-labelledby="sensors-tab-button" hidden>
   <section class="panel" style="margin-top:16px">
@@ -192,23 +222,83 @@
   <section class="tab-panel panel" id="monitoring-tab" role="tabpanel" aria-labelledby="monitoring-tab-button" hidden style="margin-top:16px">
     <h2>Monitoring dashboards</h2>
     <p class="muted">
-      Choose between infrastructure/service health and simulated sensor-test analytics.
-      Prometheus data refreshes every 30 seconds.
+      Choose between infrastructure/service health, test-run analytics, and standalone
+      synthetic sensor readings. Prometheus data refreshes every 30 seconds.
     </p>
     <div class="monitoring-links">
       <a id="grafana-full-link" href="http://localhost:3000/d/tps-system-overview/tps-system-overview?orgId=1&amp;kiosk=tv&amp;refresh=30s" target="_blank" rel="noopener noreferrer">Open full Grafana dashboard</a>
       <a href="http://localhost:9090/targets" target="_blank" rel="noopener noreferrer">Prometheus scrape targets</a>
     </div>
-    <div class="tab-list dashboard-tabs" role="tablist" aria-label="Grafana dashboards">
-      <button class="tab-button dashboard-tab" id="system-dashboard-tab" type="button" role="tab" aria-selected="true" aria-controls="dashboard-panel" data-dashboard="system">System</button>
-      <button class="tab-button dashboard-tab" id="testing-dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="dashboard-panel" tabindex="-1" data-dashboard="testing">Testing data</button>
+    <div class="tab-list dashboard-tabs" role="tablist" aria-label="Monitoring views">
+      <button class="tab-button dashboard-tab" id="system-dashboard-tab" type="button" role="tab" aria-selected="true" aria-controls="system-dashboard-panel" data-panel-target="system-dashboard-panel" tabindex="0">System</button>
+      <button class="tab-button dashboard-tab" id="testing-dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="testing-dashboard-panel" data-panel-target="testing-dashboard-panel" tabindex="-1">Testing data</button>
+      <button class="tab-button dashboard-tab" id="live-monitor-tab" type="button" role="tab" aria-selected="false" aria-controls="live-monitor-panel" data-panel-target="live-monitor-panel" tabindex="-1">Live data monitor</button>
     </div>
-    <div id="dashboard-panel" role="tabpanel" aria-labelledby="system-dashboard-tab">
+    <div id="system-dashboard-panel" role="tabpanel" aria-labelledby="system-dashboard-tab">
       <iframe
-        id="dashboard-frame"
+        id="system-dashboard-frame"
         class="dashboard-frame"
         title="TPS system monitoring dashboard"
         src="http://localhost:3000/d/tps-system-overview/tps-system-overview?orgId=1&amp;kiosk=tv&amp;refresh=30s"
+        loading="lazy"
+        referrerpolicy="no-referrer">
+      </iframe>
+    </div>
+    <div id="testing-dashboard-panel" role="tabpanel" aria-labelledby="testing-dashboard-tab" hidden>
+      <iframe
+        class="dashboard-frame"
+        title="TPS testing data dashboard"
+        src="http://localhost:3000/d/tps-test-analytics/tps-test-analytics?orgId=1&amp;kiosk=tv&amp;refresh=30s"
+        loading="lazy"
+        referrerpolicy="no-referrer">
+      </iframe>
+    </div>
+    <div id="live-monitor-panel" role="tabpanel" aria-labelledby="live-monitor-tab" hidden>
+      <p class="notice">
+        Standalone synthetic telemetry is generated from the selected virtual household, installed device,
+        and documented sensor behavior. It does not read TestSuiteRun resources or physical devices.
+        Sample timestamps update on a 10-second demonstration interval; this is not the manufacturer's reporting cadence.
+      </p>
+      <div class="form-grid">
+        <div>
+          <label for="monitor-household">Virtual household index</label>
+          <input id="monitor-household" type="number" min="1" max="1" value="1">
+        </div>
+        <div>
+          <label for="monitor-sensor">Installed sensor or device type</label>
+          <select id="monitor-sensor"></select>
+        </div>
+        <div>
+          <label for="monitor-device">Specific device</label>
+          <select id="monitor-device"></select>
+        </div>
+      </div>
+      <p id="live-monitor-status" class="message" role="status">Select a virtual household and installed device to view synthetic readings.</p>
+      <p id="live-monitor-error" class="message" role="alert"></p>
+      <section class="panel" aria-live="polite">
+        <h3>Current sensor reading</h3>
+        <p id="live-reading-state" class="reading-state">Waiting for a sensor selection</p>
+        <p id="live-reading-updated" class="muted"></p>
+        <dl id="live-reading-values" class="reading-grid"></dl>
+      </section>
+      <section class="panel" style="margin-top:14px">
+        <h3>Published hardware parameters</h3>
+        <p id="live-hardware-notice" class="muted"></p>
+        <p><a id="live-hardware-source" class="sensor-source" target="_blank" rel="noopener noreferrer" hidden>Official product information</a></p>
+        <dl id="live-hardware-parameters" class="reading-grid"></dl>
+      </section>
+      <p class="muted">
+        The Grafana dashboard shows bounded-cardinality metrics for the most recently requested virtual
+        sensor of each type. Household and device identifiers are not Prometheus labels.
+      </p>
+      <div class="monitoring-links">
+        <a id="sensor-dashboard-link" href="http://localhost:3000/d/tps-sensor-entry/entry?orgId=1&amp;kiosk=tv&amp;refresh=30s" target="_blank" rel="noopener noreferrer">Open selected sensor dashboard</a>
+      </div>
+      <iframe
+        id="sensor-dashboard-frame"
+        class="dashboard-frame"
+        title="Selected virtual sensor metrics dashboard"
+        src="http://localhost:3000/d/tps-sensor-entry/entry?orgId=1&amp;kiosk=tv&amp;refresh=30s"
         loading="lazy"
         referrerpolicy="no-referrer">
       </iframe>
@@ -222,13 +312,20 @@
   <script>
     const formMessage = document.getElementById("form-message");
     const loadMessage = document.getElementById("load-message");
-    const dashboardFrame = document.querySelector(".dashboard-frame");
-    const dashboardLink = document.getElementById("grafana-full-link");
-    const dashboardUrls = {
-      system: "http://localhost:3000/d/tps-system-overview/tps-system-overview?orgId=1&kiosk=tv&refresh=30s",
-      testing: "http://localhost:3000/d/tps-test-analytics/tps-test-analytics?orgId=1&kiosk=tv&refresh=30s"
-    };
+    const sensorDashboardFrame = document.getElementById("sensor-dashboard-frame");
+    const sensorDashboardLink = document.getElementById("sensor-dashboard-link");
+    const configurationStorageKey = "tps-virtual-sensor-configuration-v1";
+    let sensors = [];
+    let virtualConfiguration;
+    let selectedConfigurationSensor = "";
+    let liveMonitorRequest = 0;
+    let liveReadingController = null;
+    let lastLiveSampleId = null;
+    let lastLiveRequestKey = "";
+    let lastSensorDashboard = "";
     let runs = [];
+    const liveReadingRows = new Map();
+    const liveHardwareRows = new Map();
 
     function activateTab(button, focus = false) {
       const tabList = button.closest('[role="tablist"]');
@@ -237,21 +334,10 @@
         const selected = tab === button;
         tab.setAttribute("aria-selected", String(selected));
         tab.tabIndex = selected ? 0 : -1;
-        if (tab.classList.contains("main-tab")) {
-          document.getElementById(tab.dataset.tabTarget).hidden = !selected;
-        }
+        const panelId = tab.dataset.tabTarget || tab.dataset.panelTarget;
+        if (panelId) document.getElementById(panelId).hidden = !selected;
       }
       if (focus) button.focus();
-    }
-
-    function selectDashboard(tab) {
-      const dashboardUrl = dashboardUrls[tab.dataset.dashboard];
-      dashboardFrame.src = dashboardUrl;
-      dashboardFrame.parentElement.setAttribute("aria-labelledby", tab.id);
-      dashboardFrame.title = tab.dataset.dashboard === "system"
-        ? "TPS system monitoring dashboard"
-        : "TPS testing data dashboard";
-      dashboardLink.href = dashboardUrl;
     }
 
     for (const tab of document.querySelectorAll(".main-tab")) {
@@ -276,16 +362,14 @@
         }
         event.preventDefault();
         activateTab(tabs[nextIndex], true);
-        if (tabs[nextIndex].classList.contains("dashboard-tab")) {
-          selectDashboard(tabs[nextIndex]);
-        }
+        if (tabs[nextIndex].id === "live-monitor-tab") refreshLiveReading(true);
       });
     }
 
     for (const tab of document.querySelectorAll(".dashboard-tab")) {
       tab.addEventListener("click", () => {
         activateTab(tab);
-        selectDashboard(tab);
+        if (tab.id === "live-monitor-tab") refreshLiveReading(true);
       });
     }
 
@@ -305,34 +389,357 @@
       return body;
     }
 
+    function defaultConfiguration(defaultCounts, defaultSensorParameters) {
+      return {
+        householdName: "Demo Household",
+        householdCount: 1,
+        sensorCounts: {...defaultCounts},
+        sensorRooms: Object.fromEntries(sensors.map(sensor => [sensor.id, ""])),
+        sensorParameters: Object.fromEntries(
+          Object.entries(defaultSensorParameters).map(([sensorId, parameters]) => [
+            sensorId,
+            {...parameters}
+          ])
+        ),
+        settings: {
+          entryAlertMode: "alarm",
+          motionSensitivityMode: "pet",
+          temperatureThresholdF: 41,
+          temperatureUpperThresholdF: 90,
+          panicAlarmStyle: "audible"
+        }
+      };
+    }
+
+    function saveVirtualConfiguration() {
+      try {
+        localStorage.setItem(configurationStorageKey, JSON.stringify({
+          version: 1,
+          ...virtualConfiguration
+        }));
+        document.getElementById("config-message").textContent =
+          "Configuration saved in this browser for test setup and standalone Live Data.";
+      } catch (error) {
+        document.getElementById("config-message").textContent =
+          `Unable to save configuration in this browser: ${error.message}`;
+      }
+    }
+
+    function loadVirtualConfiguration(defaultCounts, defaultSensorParameters) {
+      const defaults = defaultConfiguration(defaultCounts, defaultSensorParameters);
+      try {
+        const saved = localStorage.getItem(configurationStorageKey);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (!parsed || parsed.version !== 1 || typeof parsed !== "object") {
+            throw new Error("Saved configuration has an unsupported format.");
+          }
+          const savedHouseholdCount = Number(parsed.householdCount);
+          virtualConfiguration = {
+            ...defaults,
+            ...parsed,
+            householdCount:
+              Number.isInteger(savedHouseholdCount) &&
+              savedHouseholdCount >= 1 &&
+              savedHouseholdCount <= 5000
+                ? savedHouseholdCount
+                : defaults.householdCount,
+            sensorCounts: {...defaults.sensorCounts, ...parsed.sensorCounts},
+            sensorRooms: {...defaults.sensorRooms, ...parsed.sensorRooms},
+            sensorParameters: Object.fromEntries(
+              Object.entries(defaults.sensorParameters).map(([sensorId, parameters]) => [
+                sensorId,
+                {...parameters, ...(parsed.sensorParameters?.[sensorId] || {})}
+              ])
+            ),
+            settings: {...defaults.settings, ...parsed.settings}
+          };
+          document.getElementById("config-message").textContent =
+            "Loaded the saved virtual sensor configuration from this browser.";
+        } else {
+          virtualConfiguration = defaults;
+        }
+      } catch (error) {
+        virtualConfiguration = defaults;
+        document.getElementById("config-message").textContent =
+          `Unable to read saved configuration; using defaults for this session: ${error.message}`;
+      }
+      document.getElementById("household-name").value = virtualConfiguration.householdName;
+      document.getElementById("virtual-household-count").value =
+        virtualConfiguration.householdCount;
+      selectedConfigurationSensor = sensors[0]?.id || "";
+      renderSensorConfiguration();
+      updateLiveSensors();
+    }
+
+    function addConfigurationInput(container, labelText, id, value, options, onChange) {
+      const wrapper = element("div");
+      const label = element("label", labelText);
+      label.htmlFor = id;
+      const input = element("input");
+      input.id = id;
+      input.type = options.type || "text";
+      input.value = value;
+      if (options.type === "number") {
+        if (options.min !== undefined) input.min = String(options.min);
+        if (options.max !== undefined) input.max = String(options.max);
+        input.step = String(options.step ?? 1);
+      } else {
+        input.maxLength = options.maxLength || 60;
+      }
+      input.addEventListener("input", () => onChange(input.value));
+      wrapper.append(label, input);
+      container.append(wrapper);
+    }
+
+    function addConfigurationSelect(container, labelText, id, value, options, onChange) {
+      const wrapper = element("div");
+      const label = element("label", labelText);
+      label.htmlFor = id;
+      const select = element("select");
+      select.id = id;
+      for (const optionInfo of options) {
+        const option = element("option", optionInfo.label);
+        option.value = optionInfo.value;
+        select.append(option);
+      }
+      select.value = value;
+      select.addEventListener("change", () => onChange(select.value));
+      wrapper.append(label, select);
+      container.append(wrapper);
+    }
+
+    function renderSensorPicker() {
+      const picker = document.getElementById("sensor-picker");
+      picker.replaceChildren();
+      for (const sensor of sensors) {
+        const button = element("button", undefined, "secondary");
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(sensor.id === selectedConfigurationSensor));
+        button.append(
+          element("span", sensor.name),
+          element("span", ` · ${virtualConfiguration.sensorCounts[sensor.id] ?? 0} installed`, "muted")
+        );
+        button.addEventListener("click", () => {
+          selectedConfigurationSensor = sensor.id;
+          renderSensorConfiguration();
+        });
+        picker.append(button);
+      }
+    }
+
+    function renderSensorConfiguration() {
+      renderSensorPicker();
+      const fields = document.getElementById("sensor-config-fields");
+      const selected = sensors.find(sensor => sensor.id === selectedConfigurationSensor);
+      fields.replaceChildren();
+      if (!selected) return;
+
+      document.getElementById("configured-sensor-title").textContent = selected.name;
+      fields.append(element("p", selected.publicBehavior));
+      fields.append(element("p", selected.notes, "muted"));
+      fields.append(element("h4", "Published hardware parameters"));
+      const hardwareParameters = selected.hardwareParameters || [];
+      if (hardwareParameters.length) {
+        const hardwareList = element("dl", undefined, "reading-grid");
+        for (const parameter of hardwareParameters) {
+          const row = element("div", undefined, "reading-row");
+          row.append(element("dt", parameter.label));
+          row.append(element(
+            "dd",
+            `${parameter.value}${parameter.unit ? ` ${parameter.unit}` : ""}`
+          ));
+          hardwareList.append(row);
+        }
+        fields.append(hardwareList);
+      } else {
+        fields.append(element(
+          "p",
+          "No verified manufacturer hardware parameters are available for this device generation.",
+          "muted"
+        ));
+      }
+      if (selected.source) {
+        const source = element("a", "Official product information", "sensor-source");
+        source.href = selected.source;
+        source.target = "_blank";
+        source.rel = "noopener noreferrer";
+        fields.append(source);
+      }
+      const grid = element("div", undefined, "setting-grid");
+      addConfigurationInput(
+        grid,
+        "Installed quantity per virtual household",
+        "configured-sensor-count",
+        virtualConfiguration.sensorCounts[selected.id] ?? 0,
+        {type: "number", min: 0, max: 1000},
+        value => {
+          virtualConfiguration.sensorCounts[selected.id] = Number(value);
+          renderSensorPicker();
+          saveVirtualConfiguration();
+          updateLiveSensors();
+        }
+      );
+      addConfigurationInput(
+        grid,
+        "Room or location label",
+        "configured-sensor-room",
+        virtualConfiguration.sensorRooms[selected.id] || "",
+        {maxLength: 60},
+        value => {
+          virtualConfiguration.sensorRooms[selected.id] = value;
+          saveVirtualConfiguration();
+        }
+      );
+      const settings = virtualConfiguration.settings;
+      if (selected.id === "entry") {
+        addConfigurationSelect(
+          grid,
+          "Entry alert behavior",
+          "entry-alert-mode",
+          settings.entryAlertMode,
+          [
+            {value: "alarm", label: "Alarm"},
+            {value: "secret_alert", label: "Quiet Secret Alert"}
+          ],
+          value => {
+            settings.entryAlertMode = value;
+            saveVirtualConfiguration();
+            refreshLiveReading(true);
+          }
+        );
+      } else if (selected.id === "motion_gen2") {
+        addConfigurationSelect(
+          grid,
+          "Motion sensitivity",
+          "motion-sensitivity-mode",
+          settings.motionSensitivityMode,
+          [
+            {value: "standard", label: "Standard"},
+            {value: "pet", label: "Pet"}
+          ],
+          value => {
+            settings.motionSensitivityMode = value;
+            saveVirtualConfiguration();
+            refreshLiveReading(true);
+          }
+        );
+      } else if (selected.id === "temperature") {
+        addConfigurationInput(
+          grid,
+          "Configured upper alert limit (°F)",
+          "temperature-upper-threshold",
+          settings.temperatureUpperThresholdF,
+          {type: "number", min: 41, step: "any"},
+          value => {
+            settings.temperatureUpperThresholdF = Number(value);
+            saveVirtualConfiguration();
+            refreshLiveReading(true);
+          }
+        );
+        grid.append(element(
+          "p",
+          "The 41°F lower limit is published by the manufacturer. The initial 90°F upper value is a demo setting, not a manufacturer default.",
+          "muted"
+        ));
+      } else if (selected.id === "panic") {
+        addConfigurationSelect(
+          grid,
+          "Panic alarm output",
+          "panic-alarm-style",
+          settings.panicAlarmStyle,
+          [
+            {value: "audible", label: "Audible"},
+            {value: "silent", label: "Silent"}
+          ],
+          value => {
+            settings.panicAlarmStyle = value;
+            saveVirtualConfiguration();
+            refreshLiveReading(true);
+          }
+        );
+      } else {
+        grid.append(element(
+          "p",
+          "No additional manufacturer-documented control is modeled for this device. The virtual live stimulus below remains configurable.",
+          "muted"
+        ));
+      }
+      fields.append(grid);
+      const simulationParameters = selected.simulationParameters || [];
+      if (simulationParameters.length) {
+        fields.append(element("h4", "Sensor-specific live simulation inputs"));
+        fields.append(element(
+          "p",
+          "These inputs drive the selected virtual sensor's synthetic readings; manufacturer specifications remain unchanged.",
+          "muted"
+        ));
+        const parameterGrid = element("div", undefined, "setting-grid");
+        const values = virtualConfiguration.sensorParameters[selected.id];
+        for (const parameter of simulationParameters) {
+          if (parameter.kind === "select") {
+            addConfigurationSelect(
+              parameterGrid,
+              parameter.label,
+              `sensor-parameter-${parameter.key}`,
+              values[parameter.key],
+              parameter.options,
+              value => {
+                values[parameter.key] = value;
+                saveVirtualConfiguration();
+                refreshLiveReading(true);
+              }
+            );
+          } else {
+            addConfigurationInput(
+              parameterGrid,
+              parameter.label,
+              `sensor-parameter-${parameter.key}`,
+              values[parameter.key],
+              {
+                type: "number",
+                min: parameter.min,
+                max: parameter.max,
+                step: parameter.step
+              },
+              value => {
+                if (value.trim() === "" || !Number.isFinite(Number(value))) {
+                  document.getElementById("config-message").textContent =
+                    `${parameter.label} must be a finite number.`;
+                  return;
+                }
+                values[parameter.key] = Number(value);
+                saveVirtualConfiguration();
+                refreshLiveReading(true);
+              }
+            );
+          }
+          parameterGrid.append(element("p", parameter.description, "muted"));
+        }
+        fields.append(parameterGrid);
+      }
+    }
+
     async function loadSensors() {
       const result = await readJson(await fetch("/api/sensors"));
-      const inventory = document.getElementById("sensor-inventory");
+      sensors = result.sensors;
       const catalog = document.getElementById("sensor-catalog");
-      inventory.replaceChildren();
       catalog.replaceChildren();
 
-      for (const sensor of result.sensors) {
-        const row = element("div", undefined, "inventory-row");
-        const label = element("label", sensor.name);
-        label.htmlFor = `count-${sensor.id}`;
-        const input = element("input");
-        input.type = "number";
-        input.id = `count-${sensor.id}`;
-        input.min = "0";
-        input.max = "1000";
-        input.value = result.defaultCounts[sensor.id] ?? 0;
-        input.dataset.sensorId = sensor.id;
-        input.setAttribute("aria-label", `${sensor.name} count`);
-        row.append(label, input);
-        inventory.append(row);
-
+      for (const sensor of sensors) {
         const card = element("article", undefined, "card");
         card.append(element("h3", sensor.name, "sensor-name"));
         card.append(element("p", sensor.category, "muted"));
         card.append(element("p", sensor.publicBehavior));
         card.append(element("p", sensor.notes, "muted"));
         if (sensor.batteryInfo) card.append(element("p", `Battery: ${sensor.batteryInfo}`, "muted"));
+        for (const parameter of sensor.hardwareParameters || []) {
+          card.append(element(
+            "p",
+            `${parameter.label}: ${parameter.value}${parameter.unit ? ` ${parameter.unit}` : ""}`,
+            "muted"
+          ));
+        }
         if (sensor.source) {
           const source = element("a", "Official product information", "sensor-source");
           source.href = sensor.source;
@@ -342,6 +749,7 @@
         }
         catalog.append(card);
       }
+      loadVirtualConfiguration(result.defaultCounts, result.defaultSensorParameters);
     }
 
     async function loadScenarios() {
@@ -367,6 +775,214 @@
         spec: run.spec,
         status: run.status || { phase: "Pending" }
       }, null, 2);
+    }
+
+    function updateSensorDashboard(sensorId) {
+      if (!sensorId || sensorId === lastSensorDashboard) return;
+      const sensor = sensors.find(item => item.id === sensorId);
+      if (!sensor?.dashboardUid) return;
+      const dashboardUrl =
+        `http://localhost:3000/d/${encodeURIComponent(sensor.dashboardUid)}/${encodeURIComponent(sensorId)}?orgId=1&kiosk=tv&refresh=30s`;
+      sensorDashboardFrame.src = dashboardUrl;
+      sensorDashboardLink.href = dashboardUrl;
+      lastSensorDashboard = sensorId;
+    }
+
+    function updateLiveDevices() {
+      const sensorId = document.getElementById("monitor-sensor").value;
+      const deviceSelect = document.getElementById("monitor-device");
+      const currentDevice = deviceSelect.value;
+      const deviceCount = Number(virtualConfiguration.sensorCounts[sensorId] || 0);
+      deviceSelect.replaceChildren();
+      for (let index = 1; index <= deviceCount; index += 1) {
+        const option = element("option", `Device ${index}`);
+        option.value = String(index);
+        deviceSelect.append(option);
+      }
+      if (deviceCount && Number(currentDevice) >= 1 && Number(currentDevice) <= deviceCount) {
+        deviceSelect.value = currentDevice;
+      } else if (deviceCount) {
+        deviceSelect.value = "1";
+      }
+      deviceSelect.disabled = deviceCount === 0;
+    }
+
+    function updateLiveSensors() {
+      if (!virtualConfiguration || sensors.length === 0) return;
+      const sensorSelect = document.getElementById("monitor-sensor");
+      const householdInput = document.getElementById("monitor-household");
+      const currentSensor = sensorSelect.value;
+      const householdCount = Number(virtualConfiguration.householdCount);
+      householdInput.max = String(householdCount);
+      if (Number(householdInput.value) > householdCount) {
+        householdInput.value = String(householdCount);
+      }
+      sensorSelect.replaceChildren();
+      const installedSensors = sensors.filter(
+        sensor => Number(virtualConfiguration.sensorCounts[sensor.id] || 0) > 0
+      );
+      for (const sensor of installedSensors) {
+        const option = element("option", sensor.name);
+        option.value = sensor.id;
+        sensorSelect.append(option);
+      }
+      if (installedSensors.some(sensor => sensor.id === currentSensor)) {
+        sensorSelect.value = currentSensor;
+      } else if (installedSensors.length) {
+        sensorSelect.value = installedSensors[0].id;
+      }
+      sensorSelect.disabled = installedSensors.length === 0;
+      updateLiveDevices();
+      updateSensorDashboard(sensorSelect.value);
+      if (installedSensors.length === 0) {
+        document.getElementById("live-monitor-status").textContent =
+          "No sensor or device is installed in the virtual household.";
+      }
+      refreshLiveReading(true);
+    }
+
+    function displayFieldName(name) {
+      return name
+        .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+        .replace(/^./, character => character.toUpperCase());
+    }
+
+    function displayFieldValue(value) {
+      if (value === null || value === undefined) return "—";
+      if (typeof value === "boolean") return value ? "Yes" : "No";
+      if (typeof value === "object") return JSON.stringify(value);
+      return String(value);
+    }
+
+    function updateReadingList(container, rowCache, values) {
+      for (const row of rowCache.values()) row.hidden = true;
+      for (const [key, value] of Object.entries(values)) {
+        let row = rowCache.get(key);
+        if (!row) {
+          row = element("div", undefined, "reading-row");
+          const label = element("dt");
+          const content = element("dd");
+          row.append(label, content);
+          rowCache.set(key, row);
+          container.append(row);
+        }
+        row.children[0].textContent = displayFieldName(key);
+        row.children[1].textContent = displayFieldValue(value);
+        row.hidden = false;
+      }
+    }
+
+    function renderLiveReading(data, requestKey) {
+      document.getElementById("live-reading-state").textContent =
+        displayFieldName(data.state);
+      document.getElementById("live-reading-updated").textContent =
+        `Sample timestamp: ${new Date(data.observedAt).toLocaleTimeString()}`;
+      document.getElementById("live-monitor-status").textContent =
+        `${data.householdName} / ${data.householdId} · ${data.sensorName} #${data.deviceIndex}` +
+        `${data.sensorRoom ? ` · ${data.sensorRoom}` : ""}`;
+      updateReadingList(
+        document.getElementById("live-reading-values"),
+        liveReadingRows,
+        data.reading
+      );
+      const hardwareRows = Object.fromEntries(
+        (data.hardwareParameters || []).map(parameter => [
+          parameter.label,
+          `${parameter.value}${parameter.unit ? ` ${parameter.unit}` : ""}`
+        ])
+      );
+      updateReadingList(
+        document.getElementById("live-hardware-parameters"),
+        liveHardwareRows,
+        hardwareRows
+      );
+      const hardwareNotice = document.getElementById("live-hardware-notice");
+      const hardwareSource = document.getElementById("live-hardware-source");
+      const sensor = sensors.find(item => item.id === data.sensorId);
+      hardwareNotice.textContent = data.hardwareParameters?.length
+        ? "Manufacturer-published reference specifications; not live measurements."
+        : "No verified manufacturer hardware parameters are available for this device generation.";
+      hardwareSource.hidden = !sensor?.source;
+      if (sensor?.source) hardwareSource.href = sensor.source;
+      document.getElementById("live-monitor-error").textContent = "";
+      lastLiveSampleId = data.sampleId;
+      lastLiveRequestKey = requestKey;
+    }
+
+    async function refreshLiveReading(force = false) {
+      if (
+        document.getElementById("monitoring-tab").hidden ||
+        document.getElementById("live-monitor-panel").hidden ||
+        !virtualConfiguration
+      ) return;
+      if (liveReadingController) {
+        if (!force) return;
+        liveReadingController.abort();
+      }
+      const requestId = ++liveMonitorRequest;
+
+      const householdIndex = Number(document.getElementById("monitor-household").value);
+      const sensorId = document.getElementById("monitor-sensor").value;
+      const deviceIndex = Number(document.getElementById("monitor-device").value);
+      const deviceCount = Number(virtualConfiguration.sensorCounts[sensorId] || 0);
+      const householdCount = Number(virtualConfiguration.householdCount);
+      if (!sensorId || !deviceIndex || !deviceCount) {
+        document.getElementById("live-monitor-status").textContent =
+          "Select an installed virtual sensor or device.";
+        return;
+      }
+      if (
+        !Number.isInteger(householdIndex) ||
+        householdIndex < 1 ||
+        householdIndex > householdCount
+      ) {
+        document.getElementById("live-monitor-error").textContent =
+          `Household index must be between 1 and ${householdCount}.`;
+        return;
+      }
+
+      const settings = virtualConfiguration.settings;
+      const payload = {
+        householdName: virtualConfiguration.householdName,
+        householdCount,
+        householdIndex,
+        sensorId,
+        deviceCount,
+        deviceIndex,
+        sensorRoom: virtualConfiguration.sensorRooms[sensorId] || "",
+        entryAlertMode: settings.entryAlertMode,
+        motionSensitivityMode: settings.motionSensitivityMode,
+        panicAlarmStyle: settings.panicAlarmStyle,
+        temperatureUpperThresholdF: Number(settings.temperatureUpperThresholdF),
+        sensorParameters: virtualConfiguration.sensorParameters[sensorId]
+      };
+      const requestKey = JSON.stringify(payload);
+      if (requestKey !== lastLiveRequestKey) {
+        document.getElementById("live-monitor-status").textContent =
+          "Reading selected virtual sensor...";
+      }
+      const controller = new AbortController();
+      liveReadingController = controller;
+      try {
+        const data = await readJson(await fetch("/api/live/reading", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: requestKey,
+          signal: controller.signal
+        }));
+        if (requestId !== liveMonitorRequest) return;
+        document.getElementById("live-monitor-error").textContent = "";
+        if (data.sampleId !== lastLiveSampleId || requestKey !== lastLiveRequestKey) {
+          renderLiveReading(data, requestKey);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted && requestId === liveMonitorRequest) {
+          document.getElementById("live-monitor-error").textContent =
+            `Unable to refresh synthetic sensor reading: ${error.message}`;
+        }
+      } finally {
+        if (liveReadingController === controller) liveReadingController = null;
+      }
     }
 
     async function loadRuns() {
@@ -409,19 +1025,32 @@
       const button = document.getElementById("submit-run");
       button.disabled = true;
       formMessage.textContent = "Creating TestSuiteRun…";
-      const sensorCounts = {};
-      for (const input of document.querySelectorAll("[data-sensor-id]")) {
-        sensorCounts[input.dataset.sensorId] = Number(input.value);
+      if (!virtualConfiguration) {
+        formMessage.textContent = "Sensor configuration is still loading. Please try again.";
+        button.disabled = false;
+        return;
+      }
+      const settings = virtualConfiguration.settings;
+      if (41 >= Number(settings.temperatureUpperThresholdF)) {
+        formMessage.textContent = "The upper temperature limit must be higher than the low limit.";
+        button.disabled = false;
+        return;
       }
       const payload = {
         name: document.getElementById("run-name").value,
+        householdName: virtualConfiguration.householdName,
         firmwareVersion: document.getElementById("firmware").value,
         scenario: document.getElementById("scenario").value,
         households: Number(document.getElementById("households").value),
-        sensorCounts,
+        sensorCounts: virtualConfiguration.sensorCounts,
+        sensorRooms: virtualConfiguration.sensorRooms,
+        entryAlertMode: settings.entryAlertMode,
+        motionSensitivityMode: settings.motionSensitivityMode,
         chaosProfile: document.getElementById("chaos").value,
-        panicAlarmStyle: document.getElementById("panic-style").value,
-        temperatureThresholdF: Number(document.getElementById("temperature-threshold").value),
+        panicAlarmStyle: settings.panicAlarmStyle,
+        temperatureThresholdF: 41,
+        temperatureUpperThresholdF: Number(settings.temperatureUpperThresholdF),
+        sensorParameters: virtualConfiguration.sensorParameters,
         professionalMonitoring: document.getElementById("monitoring").checked
       };
       try {
@@ -441,9 +1070,38 @@
     });
 
     document.getElementById("refresh").addEventListener("click", loadRuns);
-    Promise.all([loadSensors(), loadScenarios(), loadRuns()])
+    document.getElementById("household-name").addEventListener("input", event => {
+      virtualConfiguration.householdName = event.target.value;
+      saveVirtualConfiguration();
+      refreshLiveReading(true);
+    });
+    document.getElementById("virtual-household-count").addEventListener("change", event => {
+      const count = Number(event.target.value);
+      if (!Number.isInteger(count) || count < 1 || count > 5000) {
+        event.target.value = String(virtualConfiguration.householdCount);
+        document.getElementById("config-message").textContent =
+          "Virtual household count must be between 1 and 5000.";
+        return;
+      }
+      virtualConfiguration.householdCount = count;
+      updateLiveSensors();
+      saveVirtualConfiguration();
+    });
+    document.getElementById("monitor-household").addEventListener("change", () => refreshLiveReading(true));
+    document.getElementById("monitor-sensor").addEventListener("change", () => {
+      updateLiveDevices();
+      updateSensorDashboard(document.getElementById("monitor-sensor").value);
+      refreshLiveReading(true);
+    });
+    document.getElementById("monitor-device").addEventListener("change", () => refreshLiveReading(true));
+    async function initializeDashboard() {
+      await loadSensors();
+      await Promise.all([loadScenarios(), loadRuns()]);
+    }
+    initializeDashboard()
       .catch(error => { loadMessage.textContent = `Unable to initialize dashboard: ${error.message}`; });
     setInterval(loadRuns, 3000);
+    setInterval(() => refreshLiveReading(), 5000);
   </script>
 </body>
 </html>

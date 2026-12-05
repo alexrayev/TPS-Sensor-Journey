@@ -17,6 +17,7 @@ from metrics import (
     SIMULATED_DEVICES,
     SIMULATED_EVENTS,
     SIMULATED_HOUSEHOLDS,
+    SIMULATED_SENSOR_EVENTS,
     WORKER_KUBERNETES_API_ERRORS,
 )
 from sensor_simulator import SCENARIOS, simulate_fleet
@@ -97,6 +98,23 @@ async def process_run(api: client.CustomObjectsApi, item: dict[str, Any]) -> Non
         SIMULATED_DEVICES.labels(scenario=scenario, device=device).inc(
             count * households
         )
+    event_sensors = {
+        event["type"]: (
+            result["sensorType"]
+            if event["source"] == "sensor"
+            else "extra_siren"
+        )
+        for event in result["trace"]["events"]
+        if event["source"] in {"sensor", "actuator"}
+    }
+    for event_type, count in result["fleetSummary"]["eventTypeCounts"].items():
+        sensor = event_sensors.get(event_type)
+        if sensor is not None:
+            SIMULATED_SENSOR_EVENTS.labels(
+                scenario=scenario,
+                sensor=sensor,
+                event_type=event_type,
+            ).inc(count)
     RUN_PROCESSING_DURATION.labels(scenario=scenario).observe(
         perf_counter() - processing_started
     )

@@ -22,9 +22,20 @@ class WorkerMetricsTests(unittest.TestCase):
         result = {
             "phase": "Completed",
             "verdict": "PASS",
+            "sensorType": "entry",
+            "trace": {
+                "events": [
+                    {"type": "entry.contact_opened", "source": "sensor"},
+                    {"type": "siren.extra_siren_activated", "source": "actuator"},
+                ]
+            },
             "fleetSummary": {
                 "processedHouseholds": 3,
                 "eventCount": 9,
+                "eventTypeCounts": {
+                    "entry.contact_opened": 3,
+                    "siren.extra_siren_activated": 3,
+                },
             },
         }
 
@@ -36,6 +47,7 @@ class WorkerMetricsTests(unittest.TestCase):
             patch.object(worker, "SIMULATED_HOUSEHOLDS") as households,
             patch.object(worker, "SIMULATED_EVENTS") as events,
             patch.object(worker, "SIMULATED_DEVICES") as devices,
+            patch.object(worker, "SIMULATED_SENSOR_EVENTS") as sensor_events,
             patch.object(worker, "RUN_PROCESSING_DURATION") as duration,
         ):
             asyncio.run(worker.process_run(object(), run))
@@ -61,6 +73,25 @@ class WorkerMetricsTests(unittest.TestCase):
         self.assertEqual(
             [call.args for call in devices.labels.return_value.inc.call_args_list],
             [(6,), (3,)],
+        )
+        self.assertEqual(
+            [call.kwargs for call in sensor_events.labels.call_args_list],
+            [
+                {
+                    "scenario": "entry_alarm",
+                    "sensor": "entry",
+                    "event_type": "entry.contact_opened",
+                },
+                {
+                    "scenario": "entry_alarm",
+                    "sensor": "extra_siren",
+                    "event_type": "siren.extra_siren_activated",
+                },
+            ],
+        )
+        self.assertEqual(
+            [call.args for call in sensor_events.labels.return_value.inc.call_args_list],
+            [(3,), (3,)],
         )
         duration.labels.assert_called_once_with(scenario="entry_alarm")
         duration.labels.return_value.observe.assert_called_once()
